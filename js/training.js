@@ -430,11 +430,11 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Close third-person camera: orbit yaw is an offset around the avatar.
-    // Keep the camera near the upper body so roughly the upper half is framed.
-    const followDistance = 2.2;
+    // Close camera framing the lower half of the avatar only.
+    // The 360-degree orbit remains independent and centered on the avatar.
+    const followDistance = 1.45;
     const orbitYaw = avatar.rotation.y + cameraYaw;
-    target.set(avatar.position.x, floor + 1.40, avatar.position.z);
+    target.set(avatar.position.x, floor + 0.75, avatar.position.z);
     const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
       target.x - Math.sin(orbitYaw) * horizontalDistance,
