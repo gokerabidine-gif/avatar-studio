@@ -150,17 +150,20 @@ export function openTraining(stage, onExit) {
 
   const stick = root.querySelector('#training-stick');
   const knob = root.querySelector('#training-knob');
-  let stickPointer = null;
+  let stickPointer = null, stickEngaged = false, heldMoveX = 0, heldMoveZ = 0;
   const setStick = (e) => {
     const r = stick.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
     const len = Math.max(1, Math.hypot(dx, dy)), scale = Math.min(1, 43 / len);
     moveX = dx / 43 * scale; moveZ = -dy / 43 * scale;
+    // Keep the last intentional direction while the thumb remains on the stick.
+    // Small touch jitter or briefly recentering the thumb must not interrupt gait.
+    if (Math.hypot(moveX, moveZ) > .10) { heldMoveX = moveX; heldMoveZ = moveZ; }
     knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`;
   };
-  stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stick.setPointerCapture(e.pointerId); setStick(e); });
+  stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stickEngaged = true; stick.setPointerCapture(e.pointerId); setStick(e); });
   stick.addEventListener('pointermove', e => { if (e.pointerId === stickPointer) setStick(e); });
-  const releaseStick = e => { if (e.pointerId !== stickPointer) return; stickPointer = null; moveX = moveZ = 0; knob.style.transform = 'translate(0,0)'; };
+  const releaseStick = e => { if (e.pointerId !== stickPointer) return; stickPointer = null; stickEngaged = false; heldMoveX = heldMoveZ = 0; moveX = moveZ = 0; knob.style.transform = 'translate(0,0)'; };
   stick.addEventListener('pointerup', releaseStick);
   stick.addEventListener('pointercancel', releaseStick);
   root.querySelector('#training-run').addEventListener('pointerdown', () => { sprint = true; });
@@ -270,14 +273,16 @@ export function openTraining(stage, onExit) {
   const frame = now => {
     if (!alive) return;
     const dt = Math.min((now - last) / 1000, .04); last = now;
-    const inputLen = Math.hypot(moveX, moveZ);
-    // Touch joysticks can briefly report near-zero values while a finger is
-    // still down. Keep locomotion alive through those tiny input gaps so the
-    // walk cycle never falls back to idle and restarts mid-stride.
-    if (inputLen > .10) {
+    // While the joystick is physically held, locomotion stays active.
+    // Use its last deliberate direction through touch dead-zones/jitter;
+    // only pointer release is allowed to transition the avatar to idle.
+    const inputX = stickEngaged ? heldMoveX : moveX;
+    const inputZ = stickEngaged ? heldMoveZ : moveZ;
+    const inputLen = Math.hypot(inputX, inputZ);
+    if (stickEngaged || inputLen > .10) {
       moving = true;
       lastMoveInputAt = now;
-    } else if (moving && now - lastMoveInputAt > 260) {
+    } else {
       moving = false;
     }
     if (moving && activeEmote) activeEmote = null;
@@ -288,7 +293,7 @@ export function openTraining(stage, onExit) {
       const speed = sprint ? settings.run : settings.walk;
       const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
-      direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
+      direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       avatar.rotation.y = Math.atan2(direction.x, direction.z);
