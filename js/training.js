@@ -103,8 +103,43 @@ export function openTraining(stage, onExit) {
   });
   const isWalkName = clip => /walk|walking|walkcycle|locomotion|moveforward/i.test(clipName(clip));
   const isRunName = clip => /run|jog|sprint|running/i.test(clipName(clip));
-  const walkClip = clips.find(c => isWalkName(c) && hasBoundLegTracks(c));
-  const runClip = clips.find(c => isRunName(c) && hasBoundLegTracks(c)) || walkClip;
+  const walkSourceClip = clips.find(c => isWalkName(c) && hasBoundLegTracks(c));
+  const runSourceClip = clips.find(c => isRunName(c) && hasBoundLegTracks(c)) || walkSourceClip;
+
+  // Convert locomotion clips with root translation into in-place cycles.
+  // The game already moves the avatar root from joystick input. Rocketbox's
+  // Walk clip also translates the Hips from the first frame to the last;
+  // repeating that track makes the pelvis jump back to its start every loop.
+  // Remove only the accumulated horizontal drift, preserving the original
+  // per-frame sway and all vertical pelvis motion. Source GLB clips stay intact.
+  const inPlaceClipCache = new Map();
+  const asInPlaceLocomotion = sourceClip => {
+    if (!sourceClip) return null;
+    if (inPlaceClipCache.has(sourceClip)) return inPlaceClipCache.get(sourceClip);
+    const clip = sourceClip.clone();
+    for (const track of clip.tracks) {
+      const name = String(track.name || '').toLowerCase();
+      if (!name.includes('hips') || !name.endsWith('.position')) continue;
+      const size = track.getValueSize();
+      if (size !== 3 || track.times.length < 2) continue;
+      const values = track.values;
+      const last = (track.times.length - 1) * size;
+      const driftX = values[last] - values[0];
+      const driftZ = values[last + 2] - values[2];
+      const duration = track.times[track.times.length - 1] - track.times[0];
+      if (!(duration > 0)) continue;
+      for (let i = 0; i < track.times.length; i++) {
+        const u = (track.times[i] - track.times[0]) / duration;
+        values[i * size] -= driftX * u;
+        values[i * size + 2] -= driftZ * u;
+      }
+      track.needsUpdate = true;
+    }
+    inPlaceClipCache.set(sourceClip, clip);
+    return clip;
+  };
+  const walkClip = asInPlaceLocomotion(walkSourceClip);
+  const runClip = asInPlaceLocomotion(runSourceClip);
   let currentAction = null;
   const play = (clip) => {
     if (!clip) return;
