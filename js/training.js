@@ -400,23 +400,23 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Camera is anchored to the gameplay root position and yaw only.
-    // Do not inherit the animated rig's quaternion/scale: GLB rigs may animate
-    // parent nodes and make a camera mounted to the full avatar transform appear
-    // to zoom or tilt while locomotion is playing. Keep a single invariant
-    // world-space offset for idle, walk and run.
+    // One rigid follow camera for idle, walk and run.
+    // Anchor its target to the terrain/root, not avatar.position.y: that value
+    // includes locomotion bounce and can make the view bob as if the camera
+    // were changing distance. Never inherit the animated rig's scale/quaternion.
     const yaw = avatar.rotation.y;
-    const backX = -Math.sin(yaw) * CAMERA_FOLLOW_DISTANCE;
-    const backZ = -Math.cos(yaw) * CAMERA_FOLLOW_DISTANCE;
+    const groundY = heightAt(avatar.position.x, avatar.position.z) + footOffset;
+    const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
+    const verticalOffset = Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
     target.set(
       avatar.position.x,
-      avatar.position.y + CAMERA_TARGET_HEIGHT,
+      groundY + CAMERA_TARGET_HEIGHT,
       avatar.position.z
     );
     desiredCamera.set(
-      avatar.position.x + backX,
-      avatar.position.y + CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      avatar.position.z + backZ
+      avatar.position.x - Math.sin(yaw) * horizontalOffset,
+      groundY + CAMERA_TARGET_HEIGHT + verticalOffset,
+      avatar.position.z - Math.cos(yaw) * horizontalOffset
     );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
