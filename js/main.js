@@ -231,6 +231,33 @@ $('#spin').onclick = () => {
 $('#recenter').onclick = () => stage.resetCamera();
 $('#closeup').onclick = () => stage.closeUp();
 
+// Touch-friendly camera controls. These change only the camera, never the avatar or render settings.
+function rotateCamera(direction) {
+  const target = stage.controls.target;
+  const offset = stage.camera.position.clone().sub(target);
+  const angle = direction * Math.PI / 12;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const x = offset.x * c + offset.z * s;
+  const z = -offset.x * s + offset.z * c;
+  stage.camera.position.set(target.x + x, target.y + offset.y, target.z + z);
+  stage.controls.update();
+}
+function zoomCamera(factor) {
+  const target = stage.controls.target;
+  const offset = stage.camera.position.clone().sub(target);
+  const distance = THREE_DISTANCE(offset);
+  const next = Math.max(stage.controls.minDistance, Math.min(stage.controls.maxDistance, distance * factor));
+  stage.camera.position.copy(target).add(offset.multiplyScalar(next / distance));
+  stage.controls.update();
+}
+function THREE_DISTANCE(v) { return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+$('#rotate-left').onclick = () => rotateCamera(1);
+$('#rotate-right').onclick = () => rotateCamera(-1);
+$('#zoom-in').onclick = () => zoomCamera(0.84);
+$('#zoom-out').onclick = () => zoomCamera(1.19);
+$('#camera-reset').onclick = () => stage.resetCamera();
+
 renderPresets();
 render();
 showCharacter();
