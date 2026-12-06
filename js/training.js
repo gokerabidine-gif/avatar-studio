@@ -92,10 +92,24 @@ export function openTraining(stage, onExit) {
   const runClip = pickClip(/run|jog|sprint|running/i) || walkClip;
   let currentAction = null;
   const play = (clip) => {
-    if (!clip || currentAction?.getClip() === clip) return;
+    if (!clip) return;
+    // Locomotion and idle clips must loop indefinitely. Some imported avatar
+    // clips are authored as one-shots, so explicitly override their loop mode.
     const next = mixer.clipAction(clip);
-    next.reset().fadeIn(.18).play();
-    currentAction?.fadeOut(.18);
+    next.enabled = true;
+    next.clampWhenFinished = false;
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.setEffectiveTimeScale(1);
+    if (currentAction === next) {
+      // Do not reset the animation clock on every movement frame. If an action
+      // was stopped externally, restart it once rather than letting it freeze.
+      if (!next.isRunning()) next.reset().play();
+      return;
+    }
+    next.reset();
+    next.play();
+    next.fadeIn(.22);
+    if (currentAction) currentAction.fadeOut(.22);
     currentAction = next;
   };
   play(idleClip);
