@@ -392,15 +392,20 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Original rigid camera mounted behind the avatar; fixed distance in every movement state.
-    target.set(0, CAMERA_TARGET_HEIGHT, 0)
-      .applyQuaternion(avatar.quaternion)
-      .add(avatar.position);
+    // Camera is hard-locked to the avatar's facing direction.
+    // When the avatar turns, the camera moves around with it and stays directly behind.
+    const facingYaw = avatar.rotation.y;
+    target.set(
+      avatar.position.x,
+      avatar.position.y + CAMERA_TARGET_HEIGHT,
+      avatar.position.z
+    );
+    const cameraHorizontal = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
     desiredCamera.set(
-      0,
-      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
-    ).applyQuaternion(avatar.quaternion).add(avatar.position);
+      avatar.position.x - Math.sin(facingYaw) * cameraHorizontal,
+      avatar.position.y + CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      avatar.position.z - Math.cos(facingYaw) * cameraHorizontal
+    );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
