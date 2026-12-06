@@ -273,33 +273,37 @@ export function openTraining(stage, onExit) {
     if (!moving && inputLen > .12) moving = true;
     else if (moving && inputLen < .07) moving = false;
     if (moving && activeEmote) activeEmote = null;
+
     if (moving) {
-      // Moving cancels a selected dance/emote and returns to locomotion immediately.
-      activeEmote = null;
+      // Keep the avatar moving for as long as the joystick remains outside
+      // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
       const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
-      avatar.rotation.y = Math.atan2(direction.x, direction.z); // face the direction of joystick travel
-      if (!activeEmote) {
-        // Restore the original animation selection: use the avatar's imported
-        // looping walk/run clips when available; use procedural gait only as fallback.
-        const locomotion = sprint ? runClip : walkClip;
-        if (locomotion) {
-          proceduralGait = false;
-          play(locomotion);
-        } else {
-          if (!proceduralGait) {
-            mixer.stopAllAction();
-            currentAction = null;
-            restorePose();
-            gaitPhase = 0;
-          }
-          proceduralGait = true;
+      avatar.rotation.y = Math.atan2(direction.x, direction.z);
+
+      const locomotion = sprint ? runClip : walkClip;
+      if (locomotion) {
+        proceduralGait = false;
+        play(locomotion);
+      } else {
+        if (!proceduralGait) {
+          mixer.stopAllAction();
+          currentAction = null;
+          restorePose();
+          gaitPhase = 0;
         }
-    } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
+        proceduralGait = true;
+      }
+    } else if (!activeEmote) {
+      // Stop locomotion only after the joystick is released.
+      proceduralGait = false;
+      restorePose();
+      play(idleClip);
+    }
     // Advance the selected clip first; apply the fallback gait afterwards so the mixer
     // cannot overwrite the procedural leg/arm swing in the same frame.
     mixer.update(dt);
