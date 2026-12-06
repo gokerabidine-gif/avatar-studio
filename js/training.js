@@ -260,7 +260,7 @@ export function openTraining(stage, onExit) {
   let proceduralGait = false, activeEmote = null, gaitPhase = 0;
   // Training stays minimal: map, third-person orbit, movement joystick and run button.
   const settings = { sensitivity: 1, walk: 2.8, run: 6, fps: 60 };
-  const CAMERA_FOLLOW_DISTANCE = 2.0;
+  const CAMERA_FOLLOW_DISTANCE = 3.6;
   const CAMERA_TARGET_HEIGHT = 1.40;
   const CAMERA_PITCH = .18;
   const exit = () => {
