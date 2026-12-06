@@ -24,6 +24,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -34,6 +39,10 @@ jobs:
           mkdir -p app/src/main/assets/site
           cp index.html app/src/main/assets/site/
           cp -R css js models assets app/src/main/assets/site/
+          npm install --prefix /tmp/three three@0.170.0 --ignore-scripts --no-audit --no-fund
+          mkdir -p app/src/main/assets/site/vendor/three
+          cp -R /tmp/three/node_modules/three/build /tmp/three/node_modules/three/examples app/src/main/assets/site/vendor/three/
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js#./vendor/three/build/three.module.js#; s#https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/#./vendor/three/examples/jsm/#' app/src/main/assets/site/index.html
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
