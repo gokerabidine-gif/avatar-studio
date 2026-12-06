@@ -181,6 +181,8 @@ export function openTraining(stage, onExit) {
   const target = new THREE.Vector3();
   // Horizontal 360-degree camera orbit, controlled by dragging on the game view.
   let cameraOrbitYaw = 0;
+  // Camera heading follows the avatar smoothly, but remains an independent rig.
+  let cameraFollowYaw = avatar.rotation.y;
   let cameraDragPointer = null;
   let cameraLastPointerX = 0;
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -431,20 +433,28 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Original third-person mount plus a user-controlled 360-degree horizontal orbit.
-    // Dragging changes only the camera angle; avatar movement and facing remain untouched.
-    const cameraYaw = avatar.rotation.y + cameraOrbitYaw;
+    // Keep the camera mount anchored to the ground-following player root,
+    // not to the animated vertical bounce of the mesh.
+    // Smooth only the heading; the follow distance and pitch never interpolate.
+    const yawDelta = Math.atan2(
+      Math.sin(avatar.rotation.y - cameraFollowYaw),
+      Math.cos(avatar.rotation.y - cameraFollowYaw)
+    );
+    cameraFollowYaw += yawDelta * (1 - Math.exp(-12 * dt));
+    const cameraYaw = cameraFollowYaw + cameraOrbitYaw;
     const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
+    const cameraAnchorY = floor + CAMERA_TARGET_HEIGHT;
     target.set(
       avatar.position.x,
-      avatar.position.y + CAMERA_TARGET_HEIGHT,
+      cameraAnchorY,
       avatar.position.z
     );
     desiredCamera.set(
       avatar.position.x - Math.sin(cameraYaw) * horizontalOffset,
-      avatar.position.y + CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      cameraAnchorY + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
       avatar.position.z - Math.cos(cameraYaw) * horizontalOffset
     );
+    // Direct positional mount: no spring, zoom, lag, or velocity-dependent distance.
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
