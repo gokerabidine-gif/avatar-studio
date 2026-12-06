@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = Math.PI, cameraOrbitOffset = 0, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -223,7 +223,7 @@ export function openTraining(stage, onExit) {
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
     // Orbit the camera around the avatar; a full horizontal drag makes a 360° turn.
-    cameraYaw -= dx * .006 * settings.sensitivity;
+    cameraOrbitOffset -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -340,8 +340,9 @@ export function openTraining(stage, onExit) {
       // Movement follows the current orbit-camera heading. Camera yaw is
       // independent from avatar yaw, so turning the avatar never pulls the
       // camera away or makes the character disappear from view.
-      const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
-      const right = new THREE.Vector3(forward.z, 0, -forward.x);
+      const playerYaw = avatar.rotation.y;
+      const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
+      const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
@@ -425,8 +426,9 @@ export function openTraining(stage, onExit) {
     // Anchor the camera target to the avatar every frame. Its offset has a
     // fixed radius and stays behind the avatar through walking, running and turns.
     target.set(avatar.position.x, avatar.position.y + 1.25 + settings.height, avatar.position.z);
-    // Keep a constant-radius third-person orbit around the avatar. The camera
-    // yaw is changed only by dragging the view, never by avatar rotation.
+    // Follow the avatar's heading while retaining the user's 360-degree orbit offset.
+    // This keeps the avatar centered and the camera behind it during joystick turns.
+    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitOffset;
     const followDistance = settings.distance;
     const horizontalDistance = followDistance * Math.cos(cameraPitch);
     desiredCamera.set(
