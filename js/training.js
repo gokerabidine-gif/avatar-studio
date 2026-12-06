@@ -277,6 +277,11 @@ export function openTraining(stage, onExit) {
   const settingsPanel=document.createElement('div');settingsPanel.className='training-panel training-settings';settingsPanel.hidden=true;
   settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>حجم عصا التحكم <input data-key="stickSize" type="range" min="90" max="170" step="2"></label><label>شفافية الأزرار <input data-key="hudOpacity" type="range" min=".35" max="1" step=".05"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>45</option><option>60</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="ultra">فائقة</option><option value="high">عالية جداً</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
   root.append(settingsPanel);
+  // Keep training minimal: original avatar editor remains unchanged; only terrain, third-person camera and walking are exposed.
+  root.querySelector('#training-run').style.display='none';
+  root.querySelector('.training-help').style.display='none';
+  emoteButton.style.display='none';
+  settingsButton.style.display='none';
   const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
   const defaults={sensitivity:1,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
   // Locked to the user's approved third-person framing; gameplay and saved settings cannot zoom it.
