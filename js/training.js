@@ -174,7 +174,7 @@ export function openTraining(stage, onExit) {
   // Orbit yaw is independent from avatar facing; camera radius stays fixed.
   let cameraYaw = 0, cameraPointer = null, cameraPrevX = 0;
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
-  const CAMERA_PITCH = .18;
+  const CAMERA_PITCH = .08; // flatter upward-facing view to reveal more sky
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   // Some imported GLB clips animate the Armature/scene-node scale rather than
