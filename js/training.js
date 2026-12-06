@@ -236,7 +236,7 @@ export function openTraining(stage, onExit) {
       direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
-      avatar.rotation.y = Math.atan2(direction.x, direction.z) + Math.PI; // face opposite the joystick travel direction
+      avatar.rotation.y = Math.atan2(direction.x, direction.z); // face the direction of joystick travel
       if (!activeEmote) {
         const locomotion = sprint ? runClip : walkClip;
         if (locomotion) { proceduralGait = false; play(locomotion); }
