@@ -88,7 +88,7 @@ export function openTraining(stage, onExit) {
   const pickClip = (pattern) => clips.find(c => pattern.test(clipName(c)));
   const idleClip = pickClip(/idle|stand|breath|neutral/i) || clips[0];
   // Prefer a real forward walk cycle from the same rig; never use an arbitrary dance as locomotion.
-  const hasLegTracks = clip => (clip?.tracks || []).some(t => /upleg|thigh|lowerleg|calf|shin|leftleg|rightleg/i.test(t.name));
+  const hasLegTracks = clip => (clip?.tracks || []).some(t => { const n=String(t.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase(); return /left.*(upleg|thigh|legupper|lowerleg|calf|shin)|right.*(upleg|thigh|legupper|lowerleg|calf|shin)|mixamorig( left| right)/i.test(n) && /(quaternion|position|scale)/i.test(t.name); });
   // A clip name alone is not enough: require actual leg animation tracks,
   // otherwise the avatar can slide while a non-locomotion clip loops.
   const walkClip = clips.find(c => /walk|walking|walkcycle|locomotion|moveforward/i.test(clipName(c)) && hasLegTracks(c));
@@ -171,11 +171,11 @@ export function openTraining(stage, onExit) {
   canvas.addEventListener('pointercancel', stopCamera);
 
   // Animation fallback: rigs without a walk/run clip get a lightweight skeletal gait.
-  const findBone = (re) => { let found = null; avatar.traverse(o => { const n=String(o.name||'').replace(/[^a-z0-9]/gi,''); if (o.isBone && !found && re.test(n)) found = o; }); return found; };
-  const gait = { leftLeg: findBone(/leftupleg|leftthigh|leftlegupper|thigh_l|leftleg$/i), rightLeg: findBone(/rightupleg|rightthigh|rightlegupper|thigh_r|rightleg$/i), leftArm: findBone(/leftupperarm|leftarm$/i), rightArm: findBone(/rightupperarm|rightarm$/i), leftKnee: findBone(/leftlowerleg|leftcalf|leftshin|leftleglower/i), rightKnee: findBone(/rightlowerleg|rightcalf|rightshin|rightleglower/i) };
+  const findBone = (side, part) => { let found = null; avatar.traverse(o => { const n=String(o.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase(); if (!o.isBone || found) return; const sided=n.includes(side); const match=part==='upperLeg'?/(upleg|thigh|legupper)/.test(n):part==='lowerLeg'?/(lowerleg|calf|shin|leglower)/.test(n):part==='upperArm'?/(upperarm|arm)/.test(n):false; if (sided && match) found=o; }); return found; };
+  const gait = { leftLeg: findBone('left','upperLeg'), rightLeg: findBone('right','upperLeg'), leftArm: findBone('left','upperArm'), rightArm: findBone('right','upperArm'), leftKnee: findBone('left','lowerLeg'), rightKnee: findBone('right','lowerLeg') };
   const restPose = new Map(Object.values(gait).filter(Boolean).map(b => [b, b.quaternion.clone()]));
   const restorePose = () => restPose.forEach((q,b) => b.quaternion.copy(q));
-  let proceduralGait = false, activeEmote = null;
+  let proceduralGait = false, activeEmote = null, gaitPhase = 0;
   const emotePanel = document.createElement('div'); emotePanel.className='training-panel'; emotePanel.hidden=true;
   emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
   root.append(emotePanel);
@@ -255,7 +255,7 @@ export function openTraining(stage, onExit) {
     // cannot overwrite the procedural leg/arm swing in the same frame.
     mixer.update(dt);
     if (proceduralGait) {
-      const phase = now * (sprint ? .014 : .009) * Math.max(.35, inputLen);
+      gaitPhase += dt * (sprint ? 11.5 : 8.2) * Math.max(.35, inputLen); const phase = gaitPhase;
       const swing = Math.sin(phase) * (sprint ? .72 : .48);
       const setSwing = (b, angle) => { if (b) b.quaternion.copy(restPose.get(b)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), angle)); };
       setSwing(gait.leftLeg, swing); setSwing(gait.rightLeg, -swing);
@@ -271,10 +271,13 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + vertical;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    // Keep the camera rigidly attached behind the avatar instead of orbiting independently
+    // or easing far behind during movement. The avatar's facing direction defines its rear.
+    const facing = avatar.rotation.y;
+    const back = new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing));
     desiredCamera.copy(target).addScaledVector(back, settings.distance);
     desiredCamera.y += settings.height + cameraPitch * 2;
-    camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
+    camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
