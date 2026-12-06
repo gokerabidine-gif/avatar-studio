@@ -182,6 +182,13 @@ export function openTraining(stage, onExit) {
   const stableNodeTransforms = stableAvatarNodes.map(node => ({
     node, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3()
   }));
+  // Keep the imported rig's bone dimensions fixed. Some GLB locomotion clips
+  // contain bone-scale tracks; allowing those tracks to play can make the
+  // whole character visibly grow/shrink while the camera distance stays fixed.
+  const stableBoneScales = [];
+  avatar.traverse(node => {
+    if (node.isBone) stableBoneScales.push({ node, scale: node.scale.clone() });
+  });
   const resize = () => {
     const w = root.clientWidth, h = root.clientHeight;
     if (!w || !h) return;
@@ -355,6 +362,7 @@ export function openTraining(stage, onExit) {
       saved.node.quaternion.copy(saved.quaternion);
       saved.node.scale.copy(saved.scale);
     }
+    for (const saved of stableBoneScales) saved.node.scale.copy(saved.scale);
     if (proceduralGait) {
       const running = sprint;
       gaitPhase += dt * (running ? 13.2 : 8.2) * Math.max(.35, inputLen);
