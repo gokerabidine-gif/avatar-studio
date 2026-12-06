@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraOrbitYaw = 0, movementYaw = 0, cameraYaw = 0, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -214,8 +214,7 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    cameraOrbitYaw -= dx * .006 * settings.sensitivity;
-    movementYaw -= dx * .006 * settings.sensitivity;
+    cameraYaw -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -333,13 +332,14 @@ export function openTraining(stage, onExit) {
       // Do not derive this heading from avatar.rotation every frame: doing so
       // feeds strafe-facing rotation back into the movement vector and creates
       // a continuous yaw spiral (the camera appears to swing around the player).
-      const forward = new THREE.Vector3(-Math.sin(movementYaw), 0, -Math.cos(movementYaw));
+      const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       // Face the actual travel vector (local +Z is forward in this avatar root).
       avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      cameraYaw = avatar.rotation.y + Math.PI;
 
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
@@ -416,7 +416,7 @@ export function openTraining(stage, onExit) {
     // Keep the camera directly behind the avatar, matching the supplied reference.
     // Its offset is a fixed-length vector: turning changes the offset direction,
     // never its distance. Movement heading remains independent to avoid yaw feedback.
-    cameraYaw = cameraOrbitYaw;
+    cameraYaw = avatar.rotation.y + Math.PI;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
