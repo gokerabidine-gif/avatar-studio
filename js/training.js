@@ -129,7 +129,7 @@ export function openTraining(stage, onExit) {
   };
   play(idleClip);
 
-  let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0;
+  let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0, wasAirborne = false;
   // Hysteresis prevents tiny joystick fluctuations around the dead-zone from
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
@@ -167,7 +167,8 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').addEventListener('pointerup', stopRun);
   root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
   root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
-  root.querySelector('#training-jump').addEventListener('pointerdown', () => { if (vertical < .04) jumpV = 5.2; });
+  const triggerJump = () => { if (vertical > .04 || jumpV > 0) return; jumpV = 5.4; wasAirborne = true; };
+  root.querySelector('#training-jump').addEventListener('pointerdown', triggerJump);
 
   let cameraPointer = null, prevX = 0, prevY = 0;
   canvas.addEventListener('pointerdown', e => { cameraPointer = e.pointerId; prevX = e.clientX; prevY = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -259,7 +260,7 @@ export function openTraining(stage, onExit) {
     if (e.key === 's' || e.key === 'ArrowDown') moveZ = -1;
     if (e.key === 'a' || e.key === 'ArrowLeft') moveX = -1;
     if (e.key === 'd' || e.key === 'ArrowRight') moveX = 1;
-    if (e.code === 'Space' && vertical < .04) jumpV = 5.2;
+    if (e.code === 'Space') triggerJump();
   };
   const keyUp = e => {
     if (e.key === 'Shift') sprint = false;
@@ -336,12 +337,36 @@ export function openTraining(stage, onExit) {
       setSwing(gait.chest, running ? .055 : .01);
       if (running) avatar.position.y += Math.abs(Math.sin(phase * 2)) * .045;
     }
+    const airborne = vertical > .025 || jumpV > 0;
+    if (airborne) {
+      const lift = THREE.MathUtils.clamp(vertical / 1.15, 0, 1);
+      const tuck = Math.sin(Math.PI * lift) * .34 + lift * .12;
+      const setJump = (bone, angle) => {
+        if (!bone || !restPose.has(bone)) return;
+        gaitQuat.setFromAxisAngle(gaitAxis, angle);
+        bone.quaternion.copy(restPose.get(bone)).multiply(gaitQuat);
+      };
+      setJump(gait.leftLeg, -.16 - tuck * .42);
+      setJump(gait.rightLeg, -.16 - tuck * .42);
+      setJump(gait.leftKnee, .18 + tuck * .72);
+      setJump(gait.rightKnee, .18 + tuck * .72);
+      setJump(gait.leftArm, -.72 - lift * .20);
+      setJump(gait.rightArm, -.72 - lift * .20);
+      setJump(gait.leftForearm, -.28);
+      setJump(gait.rightForearm, -.28);
+      setJump(gait.hips, -.035);
+      setJump(gait.spine, -.10);
+      setJump(gait.chest, -.045);
+    }
     const radial = Math.hypot(avatar.position.x, avatar.position.z);
     if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
     const floor = heightAt(avatar.position.x, avatar.position.z) + footOffset;
     jumpV -= 12 * dt;
     vertical = Math.max(0, vertical + jumpV * dt);
-    if (vertical <= 0) { vertical = 0; jumpV = 0; }
+    if (vertical <= 0) {
+      vertical = 0; jumpV = 0;
+      if (wasAirborne) { wasAirborne = false; restorePose(); }
+    }
     avatar.position.y = floor + vertical;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
