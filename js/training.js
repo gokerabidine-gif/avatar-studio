@@ -181,8 +181,8 @@ export function openTraining(stage, onExit) {
   const target = new THREE.Vector3();
   // Horizontal 360-degree camera orbit, controlled by dragging on the game view.
   let cameraOrbitYaw = 0;
-  // Camera heading follows the avatar smoothly, but remains an independent rig.
-  let cameraFollowYaw = avatar.rotation.y;
+  // The camera is rigidly mounted to the avatar heading. No yaw lag.
+  // User orbit is applied as a local offset around the same fixed mount.
   let cameraDragPointer = null;
   let cameraLastPointerX = 0;
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -433,29 +433,23 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Keep the camera mount anchored to the ground-following player root,
-    // not to the animated vertical bounce of the mesh.
-    // Smooth only the heading; the follow distance and pitch never interpolate.
-    const yawDelta = Math.atan2(
-      Math.sin(avatar.rotation.y - cameraFollowYaw),
-      Math.cos(avatar.rotation.y - cameraFollowYaw)
-    );
-    cameraFollowYaw += yawDelta * (1 - Math.exp(-12 * dt));
-    const cameraYaw = cameraFollowYaw + cameraOrbitYaw;
-    const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
+    // Rigid third-person mount: anchor to the avatar root and rotate the
+    // fixed-length offset with the avatar. This removes yaw-follow lag entirely.
+    // The orbit is a rotation of that same mount, not a second camera mode.
     const cameraAnchorY = floor + CAMERA_TARGET_HEIGHT;
-    target.set(
-      avatar.position.x,
-      cameraAnchorY,
-      avatar.position.z
-    );
+    target.set(avatar.position.x, cameraAnchorY, avatar.position.z);
+    const mountYaw = avatar.rotation.y + cameraOrbitYaw;
+    const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
     desiredCamera.set(
-      avatar.position.x - Math.sin(cameraYaw) * horizontalOffset,
-      cameraAnchorY + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      avatar.position.z - Math.cos(cameraYaw) * horizontalOffset
+      -Math.sin(mountYaw) * horizontalOffset,
+      Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      -Math.cos(mountYaw) * horizontalOffset
     );
-    // Direct positional mount: no spring, zoom, lag, or velocity-dependent distance.
+    desiredCamera.add(target);
     camera.position.copy(desiredCamera);
+    camera.lookAt(target);
+    // Keep the actual camera-to-target distance invariant on every frame.
+    camera.position.sub(target).setLength(CAMERA_FOLLOW_DISTANCE).add(target);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
