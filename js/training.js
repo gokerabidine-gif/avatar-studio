@@ -11,10 +11,10 @@ export function openTraining(stage, onExit) {
   root.innerHTML = `
     <canvas id="training-canvas" aria-label="Third-person training terrain"></canvas>
     <div class="training-top"><button id="training-back">← العودة للتخصيص</button><span>ساحة التدريب</span></div>
-    <div class="training-help">اسحب يمين الشاشة لتحريك الكاميرا</div>
+    <div class="training-help">اسحب الشاشة لتدوير الكاميرا ورؤية وجه الشخصية</div>
     <div class="training-stick" id="training-stick"><div class="training-stick-knob" id="training-knob"></div></div>
     <div class="training-actions">
-      <button id="training-jump">قفز</button><button id="training-run">ركض</button>
+      <button id="training-run">ركض</button>
     </div>`;
   document.body.append(root);
   const canvas = root.querySelector('canvas');
@@ -129,11 +129,11 @@ export function openTraining(stage, onExit) {
   };
   play(idleClip);
 
-  let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0, wasAirborne = false;
+  let moveX = 0, moveZ = 0, sprint = false;
   // Hysteresis prevents tiny joystick fluctuations around the dead-zone from
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
-  let yaw = 0, cameraPitch = .22, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -167,17 +167,14 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').addEventListener('pointerup', stopRun);
   root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
   root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
-  const triggerJump = () => { if (vertical > .04 || jumpV > 0) return; jumpV = 5.4; wasAirborne = true; };
-  root.querySelector('#training-jump').addEventListener('pointerdown', triggerJump);
-
   let cameraPointer = null, prevX = 0, prevY = 0;
   canvas.addEventListener('pointerdown', e => { cameraPointer = e.pointerId; prevX = e.clientX; prevY = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    yaw -= dx * .006 * settings.sensitivity;
-    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.05, .62);
+    cameraYaw -= dx * .006 * settings.sensitivity;
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
   canvas.addEventListener('pointerup', stopCamera);
@@ -260,7 +257,6 @@ export function openTraining(stage, onExit) {
     if (e.key === 's' || e.key === 'ArrowDown') moveZ = -1;
     if (e.key === 'a' || e.key === 'ArrowLeft') moveX = -1;
     if (e.key === 'd' || e.key === 'ArrowRight') moveX = 1;
-    if (e.code === 'Space') triggerJump();
   };
   const keyUp = e => {
     if (e.key === 'Shift') sprint = false;
@@ -281,26 +277,22 @@ export function openTraining(stage, onExit) {
       // Moving cancels a selected dance/emote and returns to locomotion immediately.
       activeEmote = null;
       const speed = sprint ? settings.run : settings.walk;
-      const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       avatar.rotation.y = Math.atan2(direction.x, direction.z); // face the direction of joystick travel
       if (!activeEmote) {
-        const locomotion = sprint ? runClip : walkClip;
-        if (locomotion) { proceduralGait = false; play(locomotion); }
-        else {
-          if (!proceduralGait) {
-            // Stop the idle/gesture mixer completely; otherwise it overwrites the procedural
-            // leg pose on every frame and makes the walk appear to snap back to standing.
-            mixer.stopAllAction();
-            currentAction = null;
-            restorePose();
-            gaitPhase = 0;
-          }
-          proceduralGait = true;
+        // One continuous procedural gait for walk and sprint. Imported one-shot or
+        // incorrectly-bound locomotion clips caused the legs to reset to idle.
+        if (!proceduralGait) {
+          mixer.stopAllAction();
+          currentAction = null;
+          restorePose();
+          gaitPhase = 0;
         }
+        proceduralGait = true;
       }
     } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
     // Advance the selected clip first; apply the fallback gait afterwards so the mixer
@@ -335,48 +327,23 @@ export function openTraining(stage, onExit) {
       setSwing(gait.hips, Math.sin(phase * 2) * (running ? .055 : .035) - (running ? .10 : .015));
       setSwing(gait.spine, running ? .10 : .015);
       setSwing(gait.chest, running ? .055 : .01);
-      if (running) avatar.position.y += Math.abs(Math.sin(phase * 2)) * .045;
-    }
-    const airborne = vertical > .025 || jumpV > 0;
-    if (airborne) {
-      const lift = THREE.MathUtils.clamp(vertical / 1.15, 0, 1);
-      const tuck = Math.sin(Math.PI * lift) * .34 + lift * .12;
-      const setJump = (bone, angle) => {
-        if (!bone || !restPose.has(bone)) return;
-        gaitQuat.setFromAxisAngle(gaitAxis, angle);
-        bone.quaternion.copy(restPose.get(bone)).multiply(gaitQuat);
-      };
-      setJump(gait.leftLeg, -.16 - tuck * .42);
-      setJump(gait.rightLeg, -.16 - tuck * .42);
-      setJump(gait.leftKnee, .18 + tuck * .72);
-      setJump(gait.rightKnee, .18 + tuck * .72);
-      setJump(gait.leftArm, -.72 - lift * .20);
-      setJump(gait.rightArm, -.72 - lift * .20);
-      setJump(gait.leftForearm, -.28);
-      setJump(gait.rightForearm, -.28);
-      setJump(gait.hips, -.035);
-      setJump(gait.spine, -.10);
-      setJump(gait.chest, -.045);
+      // Root bounce is applied after terrain height is calculated.
     }
     const radial = Math.hypot(avatar.position.x, avatar.position.z);
     if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
     const floor = heightAt(avatar.position.x, avatar.position.z) + footOffset;
-    jumpV -= 12 * dt;
-    vertical = Math.max(0, vertical + jumpV * dt);
-    if (vertical <= 0) {
-      vertical = 0; jumpV = 0;
-      if (wasAirborne) { wasAirborne = false; restorePose(); }
-    }
-    avatar.position.y = floor + vertical;
+    const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
+    avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // Keep the camera rigidly attached behind the avatar instead of orbiting independently
-    // or easing far behind during movement. The avatar's facing direction defines its rear.
-    const facing = avatar.rotation.y;
-    const back = new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing));
-    desiredCamera.copy(target).addScaledVector(back, settings.distance);
-    desiredCamera.y += settings.height + cameraPitch * 2;
-    // Hard follow: fixed offset from the character every frame, with no trailing interpolation.
+    // Independent orbit camera: drag horizontally to circle the avatar and see its face.
+    // Movement remains camera-relative, while the camera always tracks the avatar center.
+    const horizontalDistance = settings.distance * Math.cos(cameraPitch);
+    desiredCamera.set(
+      target.x + Math.sin(cameraYaw) * horizontalDistance,
+      target.y + settings.height + Math.sin(cameraPitch) * settings.distance,
+      target.z + Math.cos(cameraYaw) * horizontalDistance
+    );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
