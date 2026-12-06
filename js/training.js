@@ -171,8 +171,9 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraYaw = Math.PI, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
-  // Rigid third-person camera: fixed behind-the-back offset, no independent orbit or tilt input.
+  // Orbit yaw is independent from avatar facing; camera radius stays fixed.
+  let cameraYaw = 0, cameraPointer = null, cameraPrevX = 0;
+  let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const CAMERA_PITCH = .18;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
@@ -218,7 +219,20 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').addEventListener('pointerup', stopRun);
   root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
   root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
-  // Touching or dragging the scene never moves the camera independently.
+  // Drag the scene horizontally to orbit the camera through a full 360 degrees.
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cameraPointer = e.pointerId; cameraPrevX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== cameraPointer) return;
+    const dx = e.clientX - cameraPrevX; cameraPrevX = e.clientX;
+    cameraYaw -= dx * .006 * settings.sensitivity;
+  });
+  const releaseCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
+  canvas.addEventListener('pointerup', releaseCamera);
+  canvas.addEventListener('pointercancel', releaseCamera);
   // Procedural Mixamo-compatible fallback, used only when no real bound walk clip exists.
   const findBone = (side, part) => {
     const patterns = {
@@ -332,12 +346,9 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Movement follows the current orbit-camera heading. Camera yaw is
-      // independent from avatar yaw, so turning the avatar never pulls the
-      // camera away or makes the character disappear from view.
-      const playerYaw = avatar.rotation.y;
-      const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
-      const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
+      // Movement is relative to camera heading, like a third-person game.
+      const forward = new THREE.Vector3(Math.sin(cameraYaw), 0, Math.cos(cameraYaw));
+      const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
@@ -418,18 +429,15 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // This is the training scene's primary camera, rigidly mounted to the avatar.
-    // Build both camera and look target in avatar-local space, then rotate them
-    // with the avatar. No smoothing, zoom, lag, or movement-dependent distance.
+    // Fixed-radius primary camera follows only avatar position, never avatar yaw.
     const followDistance = CAMERA_FOLLOW_DISTANCE;
-    target.set(0, CAMERA_TARGET_HEIGHT, 0)
-      .applyQuaternion(avatar.quaternion)
-      .add(avatar.position);
+    target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
+    const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
-      0,
-      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * followDistance,
-      -Math.cos(CAMERA_PITCH) * followDistance
-    ).applyQuaternion(avatar.quaternion).add(avatar.position);
+      target.x - Math.sin(cameraYaw) * horizontalDistance,
+      target.y + Math.sin(CAMERA_PITCH) * followDistance,
+      target.z - Math.cos(cameraYaw) * horizontalDistance
+    );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
