@@ -1,0 +1,214 @@
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+
+// Separate training scene. It only clones the editor's already-customised avatar;
+// the editor Stage, GLB files, outfit data and original renderer are never changed.
+export function openTraining(stage, onExit) {
+  if (!stage?.character || !stage?.gltf) throw new Error('Load a character before entering training.');
+  const root = document.createElement('section');
+  root.id = 'training-mode';
+  root.innerHTML = `
+    <canvas id="training-canvas" aria-label="Third-person training terrain"></canvas>
+    <div class="training-top"><button id="training-back">← العودة للتخصيص</button><span>ساحة التدريب</span></div>
+    <div class="training-help">اسحب يمين الشاشة لتحريك الكاميرا</div>
+    <div class="training-stick" id="training-stick"><div class="training-stick-knob" id="training-knob"></div></div>
+    <div class="training-actions">
+      <button id="training-jump">قفز</button><button id="training-run">ركض</button>
+    </div>`;
+  document.body.append(root);
+  const canvas = root.querySelector('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9db8c2);
+  scene.fog = new THREE.Fog(0x9db8c2, 28, 78);
+
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 140);
+  const hemi = new THREE.HemisphereLight(0xe5f1ff, 0x5c6548, 1.5);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffedcf, 2.3);
+  sun.position.set(-18, 28, 12);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -28;
+  sun.shadow.camera.right = sun.shadow.camera.top = 28;
+  sun.shadow.bias = -0.00025;
+  scene.add(sun);
+
+  const heightAt = (x, z) => {
+    const edge = Math.max(0, 1 - Math.pow(Math.hypot(x, z) / 39, 4));
+    const hills = Math.sin(x * 0.105 + 0.6) * 1.45 + Math.cos(z * 0.12) * 1.05
+      + Math.sin((x + z) * 0.19) * 0.42 + Math.cos((x - z) * 0.075) * 0.8;
+    const mound = 2.2 * Math.exp(-((x - 13) ** 2 + (z + 8) ** 2) / 150)
+      + 1.5 * Math.exp(-((x + 15) ** 2 + (z - 12) ** 2) / 110);
+    return Math.max(-0.2, (hills + mound) * edge - 0.25);
+  };
+  const segments = 150, size = 82, half = size / 2;
+  const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = [];
+  const cGrass = new THREE.Color(0x637b45), cDry = new THREE.Color(0x9a875e), cRock = new THREE.Color(0x77766b);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), y = heightAt(x, z);
+    pos.setY(i, y);
+    const slope = Math.abs((heightAt(x + .18, z) - heightAt(x - .18, z)) + (heightAt(x, z + .18) - heightAt(x, z - .18)));
+    const color = cGrass.clone().lerp(cDry, THREE.MathUtils.clamp((y + 0.2) * .08 + .16, .08, .48));
+    if (slope > .28) color.lerp(cRock, Math.min(.55, slope * .32));
+    const variation = 0.96 + 0.04 * Math.sin(x * 2.1 + z * 1.7);
+    color.multiplyScalar(variation);
+    colors.push(color.r, color.g, color.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  ground.receiveShadow = true;
+  ground.frustumCulled = false;
+  scene.add(ground);
+
+  // A soft sky-lit horizon and natural terrain only; no buildings, vehicles, bots or missions.
+  const avatar = cloneSkinned(stage.character);
+  avatar.position.set(0, 0, 0);
+  avatar.rotation.y = Math.PI;
+  avatar.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  scene.add(avatar);
+  const box = new THREE.Box3().setFromObject(avatar);
+  const footOffset = -box.min.y;
+  avatar.position.y = heightAt(0, 0) + footOffset;
+
+  const mixer = new THREE.AnimationMixer(avatar);
+  const clips = stage.gltf.animations || [];
+  const pickClip = (pattern) => clips.find(c => pattern.test(c.name));
+  const idleClip = pickClip(/idle|stand/i) || clips[0];
+  const walkClip = pickClip(/walk|walking/i);
+  const runClip = pickClip(/run|jog|sprint/i) || walkClip;
+  let currentAction = null;
+  const play = (clip) => {
+    if (!clip || currentAction?.getClip() === clip) return;
+    const next = mixer.clipAction(clip);
+    next.reset().fadeIn(.18).play();
+    currentAction?.fadeOut(.18);
+    currentAction = next;
+  };
+  play(idleClip);
+
+  let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0;
+  let yaw = 0, cameraPitch = .22, last = performance.now(), raf = 0, alive = true;
+  const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  const resize = () => {
+    const w = root.clientWidth, h = root.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(root);
+  resize();
+
+  const stick = root.querySelector('#training-stick');
+  const knob = root.querySelector('#training-knob');
+  let stickPointer = null;
+  const setStick = (e) => {
+    const r = stick.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const len = Math.max(1, Math.hypot(dx, dy)), scale = Math.min(1, 43 / len);
+    moveX = dx / 43 * scale; moveZ = -dy / 43 * scale;
+    knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`;
+  };
+  stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stick.setPointerCapture(e.pointerId); setStick(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === stickPointer) setStick(e); });
+  const releaseStick = e => { if (e.pointerId !== stickPointer) return; stickPointer = null; moveX = moveZ = 0; knob.style.transform = 'translate(0,0)'; };
+  stick.addEventListener('pointerup', releaseStick);
+  stick.addEventListener('pointercancel', releaseStick);
+  root.querySelector('#training-run').addEventListener('pointerdown', () => { sprint = true; });
+  const stopRun = () => { sprint = false; };
+  root.querySelector('#training-run').addEventListener('pointerup', stopRun);
+  root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
+  root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
+  root.querySelector('#training-jump').addEventListener('pointerdown', () => { if (vertical < .04) jumpV = 5.2; });
+
+  let cameraPointer = null, prevX = 0, prevY = 0;
+  canvas.addEventListener('pointerdown', e => { cameraPointer = e.pointerId; prevX = e.clientX; prevY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== cameraPointer) return;
+    const dx = e.clientX - prevX, dy = e.clientY - prevY;
+    prevX = e.clientX; prevY = e.clientY;
+    yaw -= dx * .006;
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003, -.05, .62);
+  });
+  const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
+  canvas.addEventListener('pointerup', stopCamera);
+  canvas.addEventListener('pointercancel', stopCamera);
+
+  const exit = () => {
+    if (!alive) return;
+    alive = false;
+    cancelAnimationFrame(raf);
+    observer.disconnect();
+    renderer.setAnimationLoop(null);
+    renderer.dispose();
+    geo.dispose();
+    ground.material.dispose();
+    root.remove();
+    onExit?.();
+  };
+  root.querySelector('#training-back').addEventListener('click', exit);
+  const keyDown = e => {
+    if (e.key === 'Escape') exit();
+    if (e.key === 'Shift') sprint = true;
+    if (e.key === 'w' || e.key === 'ArrowUp') moveZ = 1;
+    if (e.key === 's' || e.key === 'ArrowDown') moveZ = -1;
+    if (e.key === 'a' || e.key === 'ArrowLeft') moveX = -1;
+    if (e.key === 'd' || e.key === 'ArrowRight') moveX = 1;
+    if (e.code === 'Space' && vertical < .04) jumpV = 5.2;
+  };
+  const keyUp = e => {
+    if (e.key === 'Shift') sprint = false;
+    if (['w','s','ArrowUp','ArrowDown'].includes(e.key)) moveZ = 0;
+    if (['a','d','ArrowLeft','ArrowRight'].includes(e.key)) moveX = 0;
+  };
+  window.addEventListener('keydown', keyDown);
+  window.addEventListener('keyup', keyUp);
+
+  const frame = now => {
+    if (!alive) return;
+    const dt = Math.min((now - last) / 1000, .04); last = now;
+    const inputLen = Math.hypot(moveX, moveZ);
+    if (inputLen > .06) {
+      const speed = sprint ? 6.0 : 2.8;
+      const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const right = new THREE.Vector3(forward.z, 0, -forward.x);
+      direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
+      avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
+      avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
+      avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      play(sprint ? runClip : walkClip);
+    } else play(idleClip);
+    const radial = Math.hypot(avatar.position.x, avatar.position.z);
+    if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
+    const floor = heightAt(avatar.position.x, avatar.position.z) + footOffset;
+    jumpV -= 12 * dt;
+    vertical = Math.max(0, vertical + jumpV * dt);
+    if (vertical <= 0) { vertical = 0; jumpV = 0; }
+    avatar.position.y = floor + vertical;
+    mixer.update(dt);
+
+    target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
+    const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    desiredCamera.copy(target).addScaledVector(back, 5.2);
+    desiredCamera.y += 1.55 + cameraPitch * 2;
+    camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
+    camera.lookAt(target);
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return exit;
+}
