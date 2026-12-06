@@ -281,7 +281,6 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').style.display='';
   root.querySelector('.training-help').style.display='none';
   emoteButton.style.display='none';
-  settingsButton.style.display='none';
   const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
   const defaults={sensitivity:1,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
   // Locked to the user's approved third-person framing; gameplay and saved settings cannot zoom it.
