@@ -188,7 +188,11 @@ export function openTraining(stage, onExit) {
       upperLeg: side === 'left' ? /mixamorigleftupleg|leftupleg|leftthigh|leftlegupper/i : /mixamorigrightupleg|rightupleg|rightthigh|rightlegupper/i,
       lowerLeg: side === 'left' ? /mixamorigleftleg|leftlowerleg|leftcalf|leftshin/i : /mixamorigrightleg|rightlowerleg|rightcalf|rightshin/i,
       upperArm: side === 'left' ? /mixamorigleftarm|leftupperarm|leftarm$/i : /mixamorigrightarm|rightupperarm|rightarm$/i,
+      lowerArm: side === 'left' ? /mixamorigleftforearm|leftforearm|leftlowerarm/i : /mixamorigrightforearm|rightforearm|rightlowerarm/i,
+      foot: side === 'left' ? /mixamorigleftfoot|leftfoot|leftankle/i : /mixamorigrightfoot|rightfoot|rightankle/i,
       hips: /mixamorighips|hips|pelvis/i,
+      spine: /mixamorigspine$|^spine$/i,
+      chest: /mixamorigspine1|mixamorigchest|^chest$/i,
     };
     let found = null;
     avatar.traverse(o => {
@@ -202,7 +206,11 @@ export function openTraining(stage, onExit) {
     leftLeg: findBone('left','upperLeg'), rightLeg: findBone('right','upperLeg'),
     leftArm: findBone('left','upperArm'), rightArm: findBone('right','upperArm'),
     leftKnee: findBone('left','lowerLeg'), rightKnee: findBone('right','lowerLeg'),
+    leftForearm: findBone('left','lowerArm'), rightForearm: findBone('right','lowerArm'),
+    leftFoot: findBone('left','foot'), rightFoot: findBone('right','foot'),
     hips: findBone('','hips'),
+    spine: findBone('','spine'),
+    chest: findBone('','chest'),
   };
   const restPose = new Map(Object.values(gait).filter(Boolean).map(b => [b, b.quaternion.clone()]));
   const restorePose = () => restPose.forEach((q,b) => b.quaternion.copy(q));
@@ -298,22 +306,35 @@ export function openTraining(stage, onExit) {
     // cannot overwrite the procedural leg/arm swing in the same frame.
     mixer.update(dt);
     if (proceduralGait) {
-      gaitPhase += dt * (sprint ? 11.5 : 8.2) * Math.max(.35, inputLen); const phase = gaitPhase;
-      const stride = Math.sin(phase) * (sprint ? .62 : .46);
-      const kneeL = Math.max(0, Math.sin(phase + Math.PI)) * (sprint ? .78 : .5);
-      const kneeR = Math.max(0, Math.sin(phase)) * (sprint ? .78 : .5);
+      const running = sprint;
+      gaitPhase += dt * (running ? 13.2 : 8.2) * Math.max(.35, inputLen);
+      const phase = gaitPhase;
+      const swing = Math.sin(phase);
+      const opposite = Math.sin(phase + Math.PI);
+      const stride = swing * (running ? .82 : .46);
+      const kneeL = Math.max(0, opposite) * (running ? 1.05 : .50);
+      const kneeR = Math.max(0, swing) * (running ? 1.05 : .50);
       const setSwing = (bone, angle) => {
         if (!bone) return;
         gaitQuat.setFromAxisAngle(gaitAxis, angle);
         bone.quaternion.copy(restPose.get(bone)).multiply(gaitQuat);
       };
+      // Opposing arm/leg movement, stronger knee lift and bent elbows for a sprint.
       setSwing(gait.leftLeg, stride);
       setSwing(gait.rightLeg, -stride);
-      setSwing(gait.leftArm, -stride * .62);
-      setSwing(gait.rightArm, stride * .62);
       setSwing(gait.leftKnee, kneeL);
       setSwing(gait.rightKnee, kneeR);
-      setSwing(gait.hips, Math.sin(phase * 2) * .035);
+      setSwing(gait.leftArm, -stride * (running ? .72 : .62) - (running ? .12 : 0));
+      setSwing(gait.rightArm, stride * (running ? .72 : .62) - (running ? .12 : 0));
+      setSwing(gait.leftForearm, running ? .62 + Math.max(0, swing) * .18 : .12);
+      setSwing(gait.rightForearm, running ? .62 + Math.max(0, opposite) * .18 : .12);
+      setSwing(gait.leftFoot, -Math.max(0, swing) * (running ? .28 : .12));
+      setSwing(gait.rightFoot, -Math.max(0, opposite) * (running ? .28 : .12));
+      // Subtle torso lean, pelvis counter-rotation and vertical running bounce.
+      setSwing(gait.hips, Math.sin(phase * 2) * (running ? .055 : .035) - (running ? .10 : .015));
+      setSwing(gait.spine, running ? .10 : .015);
+      setSwing(gait.chest, running ? .055 : .01);
+      if (running) avatar.position.y += Math.abs(Math.sin(phase * 2)) * .045;
     }
     const radial = Math.hypot(avatar.position.x, avatar.position.z);
     if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
