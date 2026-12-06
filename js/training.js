@@ -85,8 +85,8 @@ export function openTraining(stage, onExit) {
   const mixer = new THREE.AnimationMixer(avatar);
   const clips = stage.gltf.animations || [];
   const pickClip = (pattern) => clips.find(c => pattern.test(c.name));
-  const idleClip = pickClip(/idle|stand/i) || clips[0];
-  const walkClip = pickClip(/walk|walking/i);
+  const idleClip = pickClip(/idle|stand|breath/i) || clips[0];
+  const walkClip = pickClip(/walk|walking|locomotion/i);
   const runClip = pickClip(/run|jog|sprint/i) || walkClip;
   let currentAction = null;
   const play = (clip) => {
