@@ -418,19 +418,18 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Anchor the camera target to the avatar every frame. Its offset has a
-    // fixed radius and stays behind the avatar through walking, running and turns.
-    target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
-    // Follow the avatar's heading while retaining the user's 360-degree orbit offset.
-    // This keeps the avatar centered and the camera behind it during joystick turns.
-    cameraYaw = avatar.rotation.y + Math.PI;
+    // This is the training scene's primary camera, rigidly mounted to the avatar.
+    // Build both camera and look target in avatar-local space, then rotate them
+    // with the avatar. No smoothing, zoom, lag, or movement-dependent distance.
     const followDistance = CAMERA_FOLLOW_DISTANCE;
-    const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
+    target.set(0, CAMERA_TARGET_HEIGHT, 0)
+      .applyQuaternion(avatar.quaternion)
+      .add(avatar.position);
     desiredCamera.set(
-      target.x + Math.sin(cameraYaw) * horizontalDistance,
-      target.y + Math.sin(CAMERA_PITCH) * followDistance,
-      target.z + Math.cos(cameraYaw) * horizontalDistance
-    );
+      0,
+      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * followDistance,
+      -Math.cos(CAMERA_PITCH) * followDistance
+    ).applyQuaternion(avatar.quaternion).add(avatar.position);
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
