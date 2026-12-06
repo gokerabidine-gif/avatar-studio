@@ -210,6 +210,7 @@ export function openTraining(stage, onExit) {
     if (!alive) return;
     const dt = Math.min((now - last) / 1000, .04); last = now;
     const inputLen = Math.hypot(moveX, moveZ);
+    if (inputLen > .06 && activeEmote) activeEmote = null;
     if (inputLen > .06) {
       const speed = sprint ? settings.run : settings.walk;
       const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
