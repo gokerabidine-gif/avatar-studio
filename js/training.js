@@ -108,20 +108,22 @@ export function openTraining(stage, onExit) {
   let currentAction = null;
   const play = (clip) => {
     if (!clip) return;
-    // Locomotion and idle clips must loop indefinitely. Some imported avatar
-    // clips are authored as one-shots, so explicitly override their loop mode.
     const next = mixer.clipAction(clip);
+
+    // Critical: movement calls play() every render frame. Never inspect
+    // isRunning() and reset the same action from that hot path: an action can
+    // briefly report not-running during a transition, which restarts its
+    // animation clock at frame zero and creates the repeated first-step gait.
+    // Keep the current action's clock untouched until the requested clip changes.
+    if (currentAction === next) return;
+
     next.enabled = true;
+    next.paused = false;
     next.clampWhenFinished = false;
     next.setLoop(THREE.LoopRepeat, Infinity);
-    next.setEffectiveTimeScale(1);
-    if (currentAction === next) {
-      // Do not reset the animation clock on every movement frame. If an action
-      // was stopped externally, restart it once rather than letting it freeze.
-      if (!next.isRunning()) next.reset().play();
-      return;
-    }
     next.reset();
+    next.setEffectiveTimeScale(1);
+    next.setEffectiveWeight(1);
     next.play();
     next.fadeIn(.22);
     if (currentAction) currentAction.fadeOut(.22);
