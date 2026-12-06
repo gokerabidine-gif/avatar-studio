@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraOrbitYaw = 0, movementYaw = avatar.rotation.y + Math.PI, cameraYaw = avatar.rotation.y + Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraOrbitYaw = 0, movementYaw = 0, cameraYaw = 0, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -413,11 +413,11 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // The camera follows behind the character's facing direction, while the
-    // movement basis remains independent. This avoids feeding the character's
-    // strafe turn back into the next movement vector (a yaw-feedback loop).
-    // Touch drag adjusts both the orbit offset and the camera-relative input basis.
-    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
+    // Hard-lock the camera rig to the player's world position at a fixed offset.
+    // Camera heading is controlled only by touch orbit, never by avatar yaw.
+    // This prevents the character's movement-facing rotation from swinging the
+    // camera around or creating a feedback loop. Movement stays camera-relative.
+    cameraYaw = cameraOrbitYaw;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
