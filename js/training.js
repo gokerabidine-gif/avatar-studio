@@ -11,7 +11,6 @@ export function openTraining(stage, onExit) {
   root.innerHTML = `
     <canvas id="training-canvas" aria-label="Third-person training terrain"></canvas>
     <div class="training-top"><button id="training-back">← العودة للتخصيص</button><span>ساحة التدريب</span></div>
-    <div class="training-help">اسحب الشاشة لتدوير الكاميرا ورؤية وجه الشخصية</div>
     <div class="training-stick" id="training-stick"><div class="training-stick-knob" id="training-knob"></div></div>
     <div class="training-actions">
       <button id="training-run">ركض</button>
@@ -171,8 +170,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  // Orbit yaw is independent from avatar facing; camera radius stays fixed.
-  let cameraYaw = Math.PI, cameraOrbitOffset = 0, cameraPointer = null, cameraPrevX = 0;
+  // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
@@ -218,20 +216,6 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').addEventListener('pointerup', stopRun);
   root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
   root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
-  // Drag the scene horizontally to orbit the camera through a full 360 degrees.
-  canvas.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    cameraPointer = e.pointerId; cameraPrevX = e.clientX;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove', e => {
-    if (e.pointerId !== cameraPointer) return;
-    const dx = e.clientX - cameraPrevX; cameraPrevX = e.clientX;
-    cameraOrbitOffset -= dx * .006 * settings.sensitivity;
-  });
-  const releaseCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
-  canvas.addEventListener('pointerup', releaseCamera);
-  canvas.addEventListener('pointercancel', releaseCamera);
   // Procedural Mixamo-compatible fallback, used only when no real bound walk clip exists.
   const findBone = (side, part) => {
     const patterns = {
@@ -408,15 +392,15 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Restore the standard third-person follow distance and 360-degree orbit.
-    target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
-    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitOffset;
-    const horizontalDistance = CAMERA_FOLLOW_DISTANCE * Math.cos(CAMERA_PITCH);
+    // Original rigid camera mounted behind the avatar; fixed distance in every movement state.
+    target.set(0, CAMERA_TARGET_HEIGHT, 0)
+      .applyQuaternion(avatar.quaternion)
+      .add(avatar.position);
     desiredCamera.set(
-      target.x + Math.sin(cameraYaw) * horizontalDistance,
-      target.y + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      target.z + Math.cos(cameraYaw) * horizontalDistance
-    );
+      0,
+      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
+    ).applyQuaternion(avatar.quaternion).add(avatar.position);
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
