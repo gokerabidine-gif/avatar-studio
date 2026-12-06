@@ -174,6 +174,14 @@ export function openTraining(stage, onExit) {
   let movementYaw = Math.PI, cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
+  // Some imported GLB clips animate the Armature/scene-node scale rather than
+  // only bones. Preserve every non-bone node transform around mixer.update()
+  // so an animation cannot make the avatar appear to zoom in/out.
+  const stableAvatarNodes = [];
+  avatar.traverse(node => { if (!node.isBone) stableAvatarNodes.push(node); });
+  const stableNodeTransforms = stableAvatarNodes.map(node => ({
+    node, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3()
+  }));
   const resize = () => {
     const w = root.clientWidth, h = root.clientHeight;
     if (!w || !h) return;
@@ -366,13 +374,17 @@ export function openTraining(stage, onExit) {
     // change the apparent character size on every animation loop. Preserve the
     // editor-customized root transform around the mixer update; skeletal tracks
     // continue animating normally, and terrain height is recalculated below.
-    const controlledPosition = avatar.position.clone();
-    const controlledQuaternion = avatar.quaternion.clone();
-    const customizedScale = avatar.scale.clone();
+    for (const saved of stableNodeTransforms) {
+      saved.position.copy(saved.node.position);
+      saved.quaternion.copy(saved.node.quaternion);
+      saved.scale.copy(saved.node.scale);
+    }
     mixer.update(dt);
-    avatar.position.copy(controlledPosition);
-    avatar.quaternion.copy(controlledQuaternion);
-    avatar.scale.copy(customizedScale);
+    for (const saved of stableNodeTransforms) {
+      saved.node.position.copy(saved.position);
+      saved.node.quaternion.copy(saved.quaternion);
+      saved.node.scale.copy(saved.scale);
+    }
     if (proceduralGait) {
       const running = sprint;
       gaitPhase += dt * (running ? 13.2 : 8.2) * Math.max(.35, inputLen);
