@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let movementYaw = Math.PI, cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -222,7 +222,8 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    movementYaw -= dx * .006 * settings.sensitivity;
+    // Orbit the camera around the avatar; a full horizontal drag makes a 360° turn.
+    cameraYaw -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -277,8 +278,8 @@ export function openTraining(stage, onExit) {
   settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>مسافة الكاميرا <input data-key="distance" type="range" min="2" max="8" step=".1"></label><label>ارتفاع الكاميرا <input data-key="height" type="range" min="-.8" max="2.8" step=".05"></label><label>مجال الرؤية <input data-key="fov" type="range" min="50" max="85"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>حجم عصا التحكم <input data-key="stickSize" type="range" min="90" max="170" step="2"></label><label>شفافية الأزرار <input data-key="hudOpacity" type="range" min=".35" max="1" step=".05"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>45</option><option>60</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="ultra">فائقة</option><option value="high">عالية جداً</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
   root.append(settingsPanel);
   const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
-  const defaults={sensitivity:1,distance:2.6,height:-0.35,fov:62,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
-  let settings={...defaults};try{const saved=JSON.parse(localStorage.getItem('avatar-training-settings')||'{}');settings={...defaults,...saved};if(saved.distance===5.2&&saved.height===1.55){settings.distance=2.6;settings.height=-.35;}else if(saved.distance===3.2&&saved.height===.75){settings.distance=2.6;settings.height=-.35;}}catch{}
+  const defaults={sensitivity:1,distance:3.6,height:0.15,fov:62,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
+  let settings={...defaults};try{const saved=JSON.parse(localStorage.getItem('avatar-training-settings')||'{}');settings={...defaults,...saved};if((saved.distance===5.2&&saved.height===1.55)||(saved.distance===3.2&&saved.height===.75)||(saved.distance===2.6&&saved.height===-.35)){settings.distance=3.6;settings.height=.15;}}catch{}
   const saveSettings=()=>{try{localStorage.setItem('avatar-training-settings',JSON.stringify(settings));}catch{}};
   const applySettings=()=>{settingsPanel.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;if(el.type==='checkbox')el.checked=!!settings[k];else el.value=settings[k];});const scale=settings.quality==='ultra'?2:1.5;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));renderer.shadowMap.enabled=!!settings.shadows;sun.castShadow=!!settings.shadows;camera.fov=settings.fov;camera.updateProjectionMatrix();stick.style.width=stick.style.height=settings.stickSize+'px';root.querySelector('.training-stick-knob').style.width=root.querySelector('.training-stick-knob').style.height=Math.round(settings.stickSize*.42)+'px';root.querySelectorAll('.training-actions button,.training-menu-button').forEach(el=>el.style.opacity=String(settings.hudOpacity));};
   settingsPanel.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{settings[el.dataset.key]=el.type==='checkbox'?el.checked:(el.tagName==='SELECT'?(el.dataset.key==='fps'?Number(el.value):el.value):Number(el.value));applySettings();saveSettings();}));
@@ -336,11 +337,10 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Movement is evaluated against the camera's independent world heading.
-      // Do not derive this heading from avatar.rotation every frame: doing so
-      // feeds strafe-facing rotation back into the movement vector and creates
-      // a continuous yaw spiral (the camera appears to swing around the player).
-      const forward = new THREE.Vector3(-Math.sin(movementYaw), 0, -Math.cos(movementYaw));
+      // Movement follows the current orbit-camera heading. Camera yaw is
+      // independent from avatar yaw, so turning the avatar never pulls the
+      // camera away or makes the character disappear from view.
+      const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
@@ -425,7 +425,8 @@ export function openTraining(stage, onExit) {
     // Anchor the camera target to the avatar every frame. Its offset has a
     // fixed radius and stays behind the avatar through walking, running and turns.
     target.set(avatar.position.x, avatar.position.y + 1.25 + settings.height, avatar.position.z);
-    cameraYaw = avatar.rotation.y + Math.PI;
+    // Keep a constant-radius third-person orbit around the avatar. The camera
+    // yaw is changed only by dragging the view, never by avatar rotation.
     const followDistance = settings.distance;
     const horizontalDistance = followDistance * Math.cos(cameraPitch);
     desiredCamera.set(
