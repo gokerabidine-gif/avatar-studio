@@ -87,12 +87,24 @@ export function openTraining(stage, onExit) {
   const clipName = c => String(c?.name || '').normalize('NFKD').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const pickClip = (pattern) => clips.find(c => pattern.test(clipName(c)));
   const idleClip = pickClip(/idle|stand|breath|neutral/i) || clips[0];
-  // Prefer a real forward walk cycle from the same rig; never use an arbitrary dance as locomotion.
-  const hasLegTracks = clip => (clip?.tracks || []).some(t => { const n=String(t.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase(); return /left.*(upleg|thigh|legupper|lowerleg|calf|shin)|right.*(upleg|thigh|legupper|lowerleg|calf|shin)|mixamorig( left| right)/i.test(n) && /(quaternion|position|scale)/i.test(t.name); });
-  // A clip name alone is not enough: require actual leg animation tracks,
-  // otherwise the avatar can slide while a non-locomotion clip loops.
-  const walkClip = clips.find(c => /walk|walking|walkcycle|locomotion|moveforward/i.test(clipName(c)) && hasLegTracks(c));
-  const runClip = clips.find(c => /run|jog|sprint|running/i.test(clipName(c)) && hasLegTracks(c)) || walkClip;
+  // Only accept locomotion clips whose tracks actually bind to leg bones on THIS avatar.
+  // A matching clip name or a track string alone is not proof that Three.js can animate this rig.
+  const boneNames = new Set();
+  avatar.traverse(o => { if (o.isBone) boneNames.add(o.name); });
+  const trackBoneName = track => {
+    try { return THREE.PropertyBinding.parseTrackName(track.name).nodeName; }
+    catch { return String(track.name || '').split('.')[0]; }
+  };
+  const hasBoundLegTracks = clip => (clip?.tracks || []).some(track => {
+    const name = trackBoneName(track);
+    const normalized = String(name || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const isLeg = /(left|right).*(upleg|thigh|legupper|lowerleg|calf|shin|leglower)|(upleg|thigh|lowerleg|calf|shin).*(left|right)/i.test(normalized);
+    return isLeg && boneNames.has(name);
+  });
+  const isWalkName = clip => /walk|walking|walkcycle|locomotion|moveforward/i.test(clipName(clip));
+  const isRunName = clip => /run|jog|sprint|running/i.test(clipName(clip));
+  const walkClip = clips.find(c => isWalkName(c) && hasBoundLegTracks(c));
+  const runClip = clips.find(c => isRunName(c) && hasBoundLegTracks(c)) || walkClip;
   let currentAction = null;
   const play = (clip) => {
     if (!clip) return;
@@ -170,11 +182,32 @@ export function openTraining(stage, onExit) {
   canvas.addEventListener('pointerup', stopCamera);
   canvas.addEventListener('pointercancel', stopCamera);
 
-  // Animation fallback: rigs without a walk/run clip get a lightweight skeletal gait.
-  const findBone = (side, part) => { let found = null; avatar.traverse(o => { const n=String(o.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase(); if (!o.isBone || found) return; const sided=n.includes(side); const match=part==='upperLeg'?/(upleg|thigh|legupper)/.test(n):part==='lowerLeg'?/(lowerleg|calf|shin|leglower)/.test(n):part==='upperArm'?/(upperarm|arm)/.test(n):false; if (sided && match) found=o; }); return found; };
-  const gait = { leftLeg: findBone('left','upperLeg'), rightLeg: findBone('right','upperLeg'), leftArm: findBone('left','upperArm'), rightArm: findBone('right','upperArm'), leftKnee: findBone('left','lowerLeg'), rightKnee: findBone('right','lowerLeg') };
+  // Procedural Mixamo-compatible fallback, used only when no real bound walk clip exists.
+  const findBone = (side, part) => {
+    const patterns = {
+      upperLeg: side === 'left' ? /mixamorigleftupleg|leftupleg|leftthigh|leftlegupper/i : /mixamorigrightupleg|rightupleg|rightthigh|rightlegupper/i,
+      lowerLeg: side === 'left' ? /mixamorigleftleg|leftlowerleg|leftcalf|leftshin/i : /mixamorigrightleg|rightlowerleg|rightcalf|rightshin/i,
+      upperArm: side === 'left' ? /mixamorigleftarm|leftupperarm|leftarm$/i : /mixamorigrightarm|rightupperarm|rightarm$/i,
+      hips: /mixamorighips|hips|pelvis/i,
+    };
+    let found = null;
+    avatar.traverse(o => {
+      if (!o.isBone || found) return;
+      const n = String(o.name || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+      if (patterns[part]?.test(n)) found = o;
+    });
+    return found;
+  };
+  const gait = {
+    leftLeg: findBone('left','upperLeg'), rightLeg: findBone('right','upperLeg'),
+    leftArm: findBone('left','upperArm'), rightArm: findBone('right','upperArm'),
+    leftKnee: findBone('left','lowerLeg'), rightKnee: findBone('right','lowerLeg'),
+    hips: findBone('','hips'),
+  };
   const restPose = new Map(Object.values(gait).filter(Boolean).map(b => [b, b.quaternion.clone()]));
   const restorePose = () => restPose.forEach((q,b) => b.quaternion.copy(q));
+  const gaitAxis = new THREE.Vector3(1,0,0);
+  const gaitQuat = new THREE.Quaternion();
   let proceduralGait = false, activeEmote = null, gaitPhase = 0;
   const emotePanel = document.createElement('div'); emotePanel.className='training-panel'; emotePanel.hidden=true;
   emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
@@ -248,7 +281,17 @@ export function openTraining(stage, onExit) {
       if (!activeEmote) {
         const locomotion = sprint ? runClip : walkClip;
         if (locomotion) { proceduralGait = false; play(locomotion); }
-        else { if (!proceduralGait) { mixer.stopAllAction(); currentAction = null; restorePose(); } proceduralGait = true; }
+        else {
+          if (!proceduralGait) {
+            // Stop the idle/gesture mixer completely; otherwise it overwrites the procedural
+            // leg pose on every frame and makes the walk appear to snap back to standing.
+            mixer.stopAllAction();
+            currentAction = null;
+            restorePose();
+            gaitPhase = 0;
+          }
+          proceduralGait = true;
+        }
       }
     } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
     // Advance the selected clip first; apply the fallback gait afterwards so the mixer
@@ -256,11 +299,21 @@ export function openTraining(stage, onExit) {
     mixer.update(dt);
     if (proceduralGait) {
       gaitPhase += dt * (sprint ? 11.5 : 8.2) * Math.max(.35, inputLen); const phase = gaitPhase;
-      const swing = Math.sin(phase) * (sprint ? .72 : .48);
-      const setSwing = (b, angle) => { if (b) b.quaternion.copy(restPose.get(b)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), angle)); };
-      setSwing(gait.leftLeg, swing); setSwing(gait.rightLeg, -swing);
-      setSwing(gait.leftArm, -swing*.7); setSwing(gait.rightArm, swing*.7);
-      setSwing(gait.leftKnee, Math.max(0,-swing)*.6); setSwing(gait.rightKnee, Math.max(0,swing)*.6);
+      const stride = Math.sin(phase) * (sprint ? .62 : .46);
+      const kneeL = Math.max(0, Math.sin(phase + Math.PI)) * (sprint ? .78 : .5);
+      const kneeR = Math.max(0, Math.sin(phase)) * (sprint ? .78 : .5);
+      const setSwing = (bone, angle) => {
+        if (!bone) return;
+        gaitQuat.setFromAxisAngle(gaitAxis, angle);
+        bone.quaternion.copy(restPose.get(bone)).multiply(gaitQuat);
+      };
+      setSwing(gait.leftLeg, stride);
+      setSwing(gait.rightLeg, -stride);
+      setSwing(gait.leftArm, -stride * .62);
+      setSwing(gait.rightArm, stride * .62);
+      setSwing(gait.leftKnee, kneeL);
+      setSwing(gait.rightKnee, kneeR);
+      setSwing(gait.hips, Math.sin(phase * 2) * .035);
     }
     const radial = Math.hypot(avatar.position.x, avatar.position.z);
     if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
@@ -277,6 +330,7 @@ export function openTraining(stage, onExit) {
     const back = new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing));
     desiredCamera.copy(target).addScaledVector(back, settings.distance);
     desiredCamera.y += settings.height + cameraPitch * 2;
+    // Hard follow: fixed offset from the character every frame, with no trailing interpolation.
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
