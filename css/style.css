@@ -300,7 +300,6 @@ button.primary, button.active { background: var(--accent); border-color: var(--a
   background:rgba(20,30,25,.62); border:1px solid rgba(255,255,255,.55);
   font-weight:700; touch-action:none; backdrop-filter:blur(5px);
 }
-#training-jump { margin-right:44px; }
 @media (min-width:861px) {
   .training-stick { width:140px; height:140px; }
   .training-actions { flex-direction:row; }
