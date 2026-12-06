@@ -133,6 +133,7 @@ export function openTraining(stage, onExit) {
   // Hysteresis prevents tiny joystick fluctuations around the dead-zone from
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
+  let lastMoveInputAt = 0;
   let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
@@ -270,8 +271,15 @@ export function openTraining(stage, onExit) {
     if (!alive) return;
     const dt = Math.min((now - last) / 1000, .04); last = now;
     const inputLen = Math.hypot(moveX, moveZ);
-    if (!moving && inputLen > .12) moving = true;
-    else if (moving && inputLen < .07) moving = false;
+    // Touch joysticks can briefly report near-zero values while a finger is
+    // still down. Keep locomotion alive through those tiny input gaps so the
+    // walk cycle never falls back to idle and restarts mid-stride.
+    if (inputLen > .10) {
+      moving = true;
+      lastMoveInputAt = now;
+    } else if (moving && inputLen < .045 && now - lastMoveInputAt > 260) {
+      moving = false;
+    }
     if (moving && activeEmote) activeEmote = null;
 
     if (moving) {
