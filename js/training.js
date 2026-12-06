@@ -260,7 +260,7 @@ export function openTraining(stage, onExit) {
   emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
   root.append(emotePanel);
   const emoteList=emotePanel.querySelector('.training-emote-list');
-  (clips || []).filter(c=>c!==idleClip && c!==walkClip && c!==runClip).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;restorePose();play(clip);emotePanel.hidden=true;};emoteList.append(b);});
+  (clips || []).filter(c=>c!==idleClip && c!==walkSourceClip && c!==runSourceClip).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;restorePose();play(clip);emotePanel.hidden=true;};emoteList.append(b);});
   if(!emoteList.children.length) emoteList.textContent='لا توجد حركات إضافية لهذا النموذج.';
   emotePanel.querySelector('.training-panel-head button').onclick=()=>emotePanel.hidden=true;
   emotePanel.querySelector('.training-wide').onclick=()=>{activeEmote=null;play(idleClip);};
