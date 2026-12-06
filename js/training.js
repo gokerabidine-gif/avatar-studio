@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 // the editor Stage, GLB files, outfit data and original renderer are never changed.
 export function openTraining(stage, onExit) {
   if (!stage?.character || !stage?.gltf) throw new Error('Load a character before entering training.');
+  stage.renderer.setAnimationLoop(null); // pause the preview while the separate game view is active
   const root = document.createElement('section');
   root.id = 'training-mode';
   root.innerHTML = `
@@ -74,7 +75,7 @@ export function openTraining(stage, onExit) {
   // A soft sky-lit horizon and natural terrain only; no buildings, vehicles, bots or missions.
   const avatar = cloneSkinned(stage.character);
   avatar.position.set(0, 0, 0);
-  avatar.rotation.y = Math.PI;
+  avatar.rotation.y = 0;
   avatar.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   scene.add(avatar);
   const box = new THREE.Box3().setFromObject(avatar);
@@ -154,6 +155,7 @@ export function openTraining(stage, onExit) {
     observer.disconnect();
     renderer.setAnimationLoop(null);
     renderer.dispose();
+    stage.renderer.setAnimationLoop(() => stage.frame());
     geo.dispose();
     ground.material.dispose();
     root.remove();
