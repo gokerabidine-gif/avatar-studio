@@ -3,6 +3,7 @@
 import { PEOPLE, OUTFITS, TOPS, TROUSERS, TINTS, EXPRESSIONS, MOVE_EXPRESSION, modelUrl, thumbUrl, sanitize, DEFAULT } from './catalog.js';
 import { Stage } from './scene.js';
 import { FORMATS, exportAvatar } from './export.js';
+import { openTraining } from './training.js';
 
 const STORAGE_KEY = 'avatar-studio:v2';
 const $ = (sel) => document.querySelector(sel);
@@ -169,6 +170,15 @@ function toast(msg) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
 }
+
+$('#enter-training').onclick = () => {
+  try {
+    openTraining(stage, () => {});
+  } catch (e) {
+    console.error(e);
+    toast(`تعذر دخول التدريب: ${e.message}`);
+  }
+};
 
 $('#random').onclick = () => {
   const p = PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
