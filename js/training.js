@@ -99,7 +99,7 @@ export function openTraining(stage, onExit) {
   play(idleClip);
 
   let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0;
-  let yaw = 0, cameraPitch = .22, last = performance.now(), raf = 0, alive = true;
+  let yaw = 0, cameraPitch = .22, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -141,8 +141,8 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    yaw -= dx * .006;
-    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003, -.05, .62);
+    yaw -= dx * .006 * settings.sensitivity;
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.05, .62);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
   canvas.addEventListener('pointerup', stopCamera);
@@ -179,6 +179,7 @@ export function openTraining(stage, onExit) {
     alive = false;
     cancelAnimationFrame(raf);
     observer.disconnect();
+    window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp);
     renderer.setAnimationLoop(null);
     renderer.dispose();
     stage.renderer.setAnimationLoop(() => stage.frame());
@@ -210,15 +211,27 @@ export function openTraining(stage, onExit) {
     const dt = Math.min((now - last) / 1000, .04); last = now;
     const inputLen = Math.hypot(moveX, moveZ);
     if (inputLen > .06) {
-      const speed = sprint ? 6.0 : 2.8;
+      const speed = sprint ? settings.run : settings.walk;
       const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(moveZ).addScaledVector(right, moveX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       avatar.rotation.y = Math.atan2(direction.x, direction.z);
-      play(sprint ? runClip : walkClip);
-    } else play(idleClip);
+      if (!activeEmote) {
+        const locomotion = sprint ? runClip : walkClip;
+        if (locomotion) { proceduralGait = false; play(locomotion); }
+        else { if (!proceduralGait) { mixer.stopAllAction(); currentAction = null; restorePose(); } proceduralGait = true; }
+      }
+    } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
+    if (proceduralGait) {
+      const phase = now * (sprint ? .014 : .009) * Math.max(.35, inputLen);
+      const swing = Math.sin(phase) * (sprint ? .72 : .48);
+      const setSwing = (b, angle) => { if (b) b.quaternion.copy(restPose.get(b)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), angle)); };
+      setSwing(gait.leftLeg, swing); setSwing(gait.rightLeg, -swing);
+      setSwing(gait.leftArm, -swing*.7); setSwing(gait.rightArm, swing*.7);
+      setSwing(gait.leftKnee, Math.max(0,-swing)*.6); setSwing(gait.rightKnee, Math.max(0,swing)*.6);
+    }
     const radial = Math.hypot(avatar.position.x, avatar.position.z);
     if (radial > 36) { avatar.position.x *= 36 / radial; avatar.position.z *= 36 / radial; }
     const floor = heightAt(avatar.position.x, avatar.position.z) + footOffset;
@@ -230,11 +243,11 @@ export function openTraining(stage, onExit) {
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
     const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    desiredCamera.copy(target).addScaledVector(back, 5.2);
-    desiredCamera.y += 1.55 + cameraPitch * 2;
+    desiredCamera.copy(target).addScaledVector(back, settings.distance);
+    desiredCamera.y += settings.height + cameraPitch * 2;
     camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
     camera.lookAt(target);
-    renderer.render(scene, camera);
+    if (settings.fps >= 120 || now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
