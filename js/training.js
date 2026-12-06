@@ -118,6 +118,9 @@ export function openTraining(stage, onExit) {
   play(idleClip);
 
   let moveX = 0, moveZ = 0, sprint = false, jumpV = 0, vertical = 0;
+  // Hysteresis prevents tiny joystick fluctuations around the dead-zone from
+  // repeatedly switching idle/walk and restarting the walk cycle.
+  let moving = false;
   let yaw = 0, cameraPitch = .22, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
@@ -229,8 +232,10 @@ export function openTraining(stage, onExit) {
     if (!alive) return;
     const dt = Math.min((now - last) / 1000, .04); last = now;
     const inputLen = Math.hypot(moveX, moveZ);
-    if (inputLen > .06 && activeEmote) activeEmote = null;
-    if (inputLen > .06) {
+    if (!moving && inputLen > .12) moving = true;
+    else if (moving && inputLen < .07) moving = false;
+    if (moving && activeEmote) activeEmote = null;
+    if (moving) {
       // Moving cancels a selected dance/emote and returns to locomotion immediately.
       activeEmote = null;
       const speed = sprint ? settings.run : settings.walk;
