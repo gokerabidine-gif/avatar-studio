@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraOrbitYaw = 0, cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = avatar.rotation.y + Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -214,7 +214,7 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    cameraOrbitYaw -= dx * .006 * settings.sensitivity;
+    cameraYaw -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -328,9 +328,10 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Keep the orbit relative to the avatar's heading so the camera turns
-      // with the character instead of remaining fixed in world space.
-      cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
+      // Movement is evaluated against the camera's independent world heading.
+      // Do not derive this heading from avatar.rotation every frame: doing so
+      // feeds strafe-facing rotation back into the movement vector and creates
+      // a continuous yaw spiral (the camera appears to swing around the player).
       const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
@@ -338,7 +339,6 @@ export function openTraining(stage, onExit) {
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       // Face the actual travel vector (local +Z is forward in this avatar root).
       avatar.rotation.y = Math.atan2(direction.x, direction.z);
-      cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
 
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
@@ -361,7 +361,19 @@ export function openTraining(stage, onExit) {
     }
     // Advance the selected clip first; apply the fallback gait afterwards so the mixer
     // cannot overwrite the procedural leg/arm swing in the same frame.
+    // The animation mixer may contain root-level position/rotation/scale tracks.
+    // Those tracks must never take ownership of the gameplay root: they can
+    // overwrite joystick movement, rotate the player under the camera, or
+    // change the apparent character size on every animation loop. Preserve the
+    // editor-customized root transform around the mixer update; skeletal tracks
+    // continue animating normally, and terrain height is recalculated below.
+    const controlledPosition = avatar.position.clone();
+    const controlledQuaternion = avatar.quaternion.clone();
+    const customizedScale = avatar.scale.clone();
     mixer.update(dt);
+    avatar.position.copy(controlledPosition);
+    avatar.quaternion.copy(controlledQuaternion);
+    avatar.scale.copy(customizedScale);
     if (proceduralGait) {
       const running = sprint;
       gaitPhase += dt * (running ? 13.2 : 8.2) * Math.max(.35, inputLen);
@@ -400,13 +412,9 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // Orbit around the avatar without losing the follow target. cameraYaw is
-    // changed only by touch-drag; distance and height stay fixed around the
-    // avatar, so a full 360-degree orbit never lets the character drift away.
-    // Follow the avatar's heading every frame. The camera radius is invariant
-    // during idle, walking, and sprinting; only orbit/pitch or the distance
-    // slider can alter the framing.
-    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
+    // Keep a constant camera orbit heading and radius around the player root.
+    // The target follows the player position; only deliberate touch-drag changes
+    // yaw/pitch, and the distance slider changes the radius.
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
