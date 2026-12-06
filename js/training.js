@@ -296,7 +296,8 @@ export function openTraining(stage, onExit) {
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
-      avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      // Correct the avatar's left/right facing response while preserving forward/back facing.
+      avatar.rotation.y = Math.atan2(-direction.x, direction.z);
 
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
