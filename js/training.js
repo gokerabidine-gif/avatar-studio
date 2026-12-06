@@ -284,16 +284,21 @@ export function openTraining(stage, onExit) {
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       avatar.rotation.y = Math.atan2(direction.x, direction.z); // face the direction of joystick travel
       if (!activeEmote) {
-        // One continuous procedural gait for walk and sprint. Imported one-shot or
-        // incorrectly-bound locomotion clips caused the legs to reset to idle.
-        if (!proceduralGait) {
-          mixer.stopAllAction();
-          currentAction = null;
-          restorePose();
-          gaitPhase = 0;
+        // Restore the original animation selection: use the avatar's imported
+        // looping walk/run clips when available; use procedural gait only as fallback.
+        const locomotion = sprint ? runClip : walkClip;
+        if (locomotion) {
+          proceduralGait = false;
+          play(locomotion);
+        } else {
+          if (!proceduralGait) {
+            mixer.stopAllAction();
+            currentAction = null;
+            restorePose();
+            gaitPhase = 0;
+          }
+          proceduralGait = true;
         }
-        proceduralGait = true;
-      }
     } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
     // Advance the selected clip first; apply the fallback gait afterwards so the mixer
     // cannot overwrite the procedural leg/arm swing in the same frame.
