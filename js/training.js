@@ -173,6 +173,8 @@ export function openTraining(stage, onExit) {
   let lastMoveInputAt = 0;
   // Orbit yaw is independent from avatar facing; camera radius stays fixed.
   let cameraYaw = 0, cameraPointer = null, cameraPrevX = 0;
+  // Smoothly follow avatar facing so the camera does not snap when switching idle/walk.
+  let cameraFollowYaw = avatar.rotation.y;
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const CAMERA_PITCH = .08; // flatter upward-facing view to reveal more sky
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
@@ -433,7 +435,14 @@ export function openTraining(stage, onExit) {
     // Close camera framing the lower half of the avatar only.
     // The 360-degree orbit remains independent and centered on the avatar.
     const followDistance = 1.45;
-    const orbitYaw = avatar.rotation.y + cameraYaw;
+    // Keep the same camera rig in idle, walk and run. Follow player turns with
+    // angular damping instead of instantly rotating the camera with avatar.rotation.
+    const yawDelta = Math.atan2(
+      Math.sin(avatar.rotation.y - cameraFollowYaw),
+      Math.cos(avatar.rotation.y - cameraFollowYaw)
+    );
+    cameraFollowYaw += yawDelta * (1 - Math.exp(-10 * dt));
+    const orbitYaw = cameraFollowYaw + cameraYaw;
     target.set(avatar.position.x, floor + 0.75, avatar.position.z);
     const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
