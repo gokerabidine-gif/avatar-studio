@@ -172,11 +172,8 @@ export function openTraining(stage, onExit) {
   let moving = false;
   let lastMoveInputAt = 0;
   // Orbit yaw is independent from avatar facing; camera radius stays fixed.
-  let cameraYaw = 0, cameraPointer = null, cameraPrevX = 0;
-  // Smoothly follow avatar facing so the camera does not snap when switching idle/walk.
-  let cameraFollowYaw = avatar.rotation.y;
+  let cameraYaw = Math.PI, cameraOrbitOffset = 0, cameraPointer = null, cameraPrevX = 0;
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
-  const CAMERA_PITCH = .08; // flatter upward-facing view to reveal more sky
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -230,7 +227,7 @@ export function openTraining(stage, onExit) {
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - cameraPrevX; cameraPrevX = e.clientX;
-    cameraYaw -= dx * .006 * settings.sensitivity;
+    cameraOrbitOffset -= dx * .006 * settings.sensitivity;
   });
   const releaseCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
   canvas.addEventListener('pointerup', releaseCamera);
@@ -270,32 +267,11 @@ export function openTraining(stage, onExit) {
   const gaitAxis = new THREE.Vector3(1,0,0);
   const gaitQuat = new THREE.Quaternion();
   let proceduralGait = false, activeEmote = null, gaitPhase = 0;
-  const emotePanel = document.createElement('div'); emotePanel.className='training-panel'; emotePanel.hidden=true;
-  emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
-  root.append(emotePanel);
-  const emoteList=emotePanel.querySelector('.training-emote-list');
-  (clips || []).filter(c=>c!==idleClip && c!==walkSourceClip && c!==runSourceClip).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;restorePose();play(clip);emotePanel.hidden=true;};emoteList.append(b);});
-  if(!emoteList.children.length) emoteList.textContent='لا توجد حركات إضافية لهذا النموذج.';
-  emotePanel.querySelector('.training-panel-head button').onclick=()=>emotePanel.hidden=true;
-  emotePanel.querySelector('.training-wide').onclick=()=>{activeEmote=null;play(idleClip);};
-  const emoteButton=document.createElement('button');emoteButton.className='training-menu-button';emoteButton.textContent='الحركات والرقصات';emoteButton.onclick=()=>{emotePanel.hidden=!emotePanel.hidden;};root.append(emoteButton);
-  const settingsPanel=document.createElement('div');settingsPanel.className='training-panel training-settings';settingsPanel.hidden=true;
-  settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>حجم عصا التحكم <input data-key="stickSize" type="range" min="90" max="170" step="2"></label><label>شفافية الأزرار <input data-key="hudOpacity" type="range" min=".35" max="1" step=".05"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>45</option><option>60</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="ultra">فائقة</option><option value="high">عالية جداً</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
-  root.append(settingsPanel);
-  // Keep training minimal: original avatar editor remains unchanged; only terrain, third-person camera and walking are exposed.
-  root.querySelector('#training-run').style.display='';
-  root.querySelector('.training-help').style.display='none';
-  emoteButton.style.display='none';
-  const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
-  const defaults={sensitivity:1,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
-  // Locked to the user's approved third-person framing; gameplay and saved settings cannot zoom it.
-  const CAMERA_FOLLOW_DISTANCE=3.6, CAMERA_TARGET_HEIGHT=1.40, CAMERA_FOV=62;
-  let settings={...defaults};try{const saved=JSON.parse(localStorage.getItem('avatar-training-settings')||'{}');settings={...defaults,...saved};}catch{}
-  const saveSettings=()=>{try{localStorage.setItem('avatar-training-settings',JSON.stringify(settings));}catch{}};
-  const applySettings=()=>{settingsPanel.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;if(el.type==='checkbox')el.checked=!!settings[k];else el.value=settings[k];});const scale=settings.quality==='ultra'?2:1.5;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));renderer.shadowMap.enabled=!!settings.shadows;sun.castShadow=!!settings.shadows;camera.fov=CAMERA_FOV;camera.zoom=1;camera.updateProjectionMatrix();stick.style.width=stick.style.height=settings.stickSize+'px';root.querySelector('.training-stick-knob').style.width=root.querySelector('.training-stick-knob').style.height=Math.round(settings.stickSize*.42)+'px';root.querySelectorAll('.training-actions button,.training-menu-button').forEach(el=>el.style.opacity=String(settings.hudOpacity));};
-  settingsPanel.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{settings[el.dataset.key]=el.type==='checkbox'?el.checked:(el.tagName==='SELECT'?(el.dataset.key==='fps'?Number(el.value):el.value):Number(el.value));applySettings();saveSettings();}));
-  settingsPanel.querySelector('.training-panel-head button').onclick=()=>settingsPanel.hidden=true;
-  settingsPanel.querySelector('.training-wide').onclick=()=>{settings={...defaults};applySettings();saveSettings();};applySettings();
+  // Training stays minimal: map, third-person orbit, movement joystick and run button.
+  const settings = { sensitivity: 1, walk: 2.8, run: 6, fps: 60 };
+  const CAMERA_FOLLOW_DISTANCE = 3.6;
+  const CAMERA_TARGET_HEIGHT = 1.40;
+  const CAMERA_PITCH = .18;
   const exit = () => {
     if (!alive) return;
     alive = false;
@@ -432,23 +408,14 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Close camera framing the lower half of the avatar only.
-    // The 360-degree orbit remains independent and centered on the avatar.
-    const followDistance = 1.45;
-    // Keep the same camera rig in idle, walk and run. Follow player turns with
-    // angular damping instead of instantly rotating the camera with avatar.rotation.
-    const yawDelta = Math.atan2(
-      Math.sin(avatar.rotation.y - cameraFollowYaw),
-      Math.cos(avatar.rotation.y - cameraFollowYaw)
-    );
-    cameraFollowYaw += yawDelta * (1 - Math.exp(-10 * dt));
-    const orbitYaw = cameraFollowYaw + cameraYaw;
-    target.set(avatar.position.x, floor + 0.75, avatar.position.z);
-    const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
+    // Restore the standard third-person follow distance and 360-degree orbit.
+    target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
+    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitOffset;
+    const horizontalDistance = CAMERA_FOLLOW_DISTANCE * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
-      target.x - Math.sin(orbitYaw) * horizontalDistance,
-      target.y + Math.sin(CAMERA_PITCH) * followDistance,
-      target.z - Math.cos(orbitYaw) * horizontalDistance
+      target.x + Math.sin(cameraYaw) * horizontalDistance,
+      target.y + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      target.z + Math.cos(cameraYaw) * horizontalDistance
     );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
