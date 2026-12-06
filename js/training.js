@@ -335,10 +335,8 @@ export function openTraining(stage, onExit) {
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
       // Correct the avatar's left/right facing response while preserving forward/back facing.
       avatar.rotation.y = Math.atan2(-direction.x, direction.z);
-      // Keep the camera locked directly behind the avatar's facing direction.
-      // The camera yaw is derived from the avatar each frame, not left at a
-      // world-space orbit angle, so the character cannot walk away from it.
-      cameraYaw = avatar.rotation.y + Math.PI;
+      // Movement remains camera-relative, while the camera orbit angle is
+      // independent so the player can look around the avatar through 360 degrees.
 
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
@@ -400,10 +398,9 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // Fixed third-person follow camera: maintain the configured distance and
-    // height directly behind the avatar. Derive yaw every frame so touch-drag
-    // cannot leave the camera orbiting independently of the character.
-    cameraYaw = avatar.rotation.y + Math.PI;
+    // Orbit around the avatar without losing the follow target. cameraYaw is
+    // changed only by touch-drag; distance and height stay fixed around the
+    // avatar, so a full 360-degree orbit never lets the character drift away.
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
