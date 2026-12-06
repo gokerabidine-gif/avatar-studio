@@ -413,11 +413,10 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // Hard-lock the camera rig to the player's world position at a fixed offset.
-    // Camera heading is controlled only by touch orbit, never by avatar yaw.
-    // This prevents the character's movement-facing rotation from swinging the
-    // camera around or creating a feedback loop. Movement stays camera-relative.
-    cameraYaw = cameraOrbitYaw;
+    // Keep the camera directly behind the avatar, matching the supplied reference.
+    // Its offset is a fixed-length vector: turning changes the offset direction,
+    // never its distance. Movement heading remains independent to avoid yaw feedback.
+    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
