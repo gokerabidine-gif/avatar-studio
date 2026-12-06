@@ -84,10 +84,12 @@ export function openTraining(stage, onExit) {
 
   const mixer = new THREE.AnimationMixer(avatar);
   const clips = stage.gltf.animations || [];
-  const pickClip = (pattern) => clips.find(c => pattern.test(c.name));
-  const idleClip = pickClip(/idle|stand|breath/i) || clips[0];
-  const walkClip = pickClip(/walk|walking|locomotion/i);
-  const runClip = pickClip(/run|jog|sprint/i) || walkClip;
+  const clipName = c => String(c?.name || '').normalize('NFKD').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  const pickClip = (pattern) => clips.find(c => pattern.test(clipName(c)));
+  const idleClip = pickClip(/idle|stand|breath|neutral/i) || clips[0];
+  // Prefer a real forward walk cycle from the same rig; never use an arbitrary dance as locomotion.
+  const walkClip = pickClip(/walk|walking|walkcycle|locomotion|moveforward/i);
+  const runClip = pickClip(/run|jog|sprint|running/i) || walkClip;
   let currentAction = null;
   const play = (clip) => {
     if (!clip || currentAction?.getClip() === clip) return;
@@ -158,19 +160,19 @@ export function openTraining(stage, onExit) {
   emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
   root.append(emotePanel);
   const emoteList=emotePanel.querySelector('.training-emote-list');
-  (clips || []).filter(c=>!/(walk|walking|run|jog|sprint|locomotion)/i.test(c.name)).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;play(clip);emotePanel.hidden=true;};emoteList.append(b);});
+  (clips || []).filter(c=>c!==idleClip && c!==walkClip && c!==runClip).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;restorePose();play(clip);emotePanel.hidden=true;};emoteList.append(b);});
   if(!emoteList.children.length) emoteList.textContent='لا توجد حركات إضافية لهذا النموذج.';
   emotePanel.querySelector('.training-panel-head button').onclick=()=>emotePanel.hidden=true;
   emotePanel.querySelector('.training-wide').onclick=()=>{activeEmote=null;play(idleClip);};
   const emoteButton=document.createElement('button');emoteButton.className='training-menu-button';emoteButton.textContent='الحركات والرقصات';emoteButton.onclick=()=>{emotePanel.hidden=!emotePanel.hidden;};root.append(emoteButton);
   const settingsPanel=document.createElement('div');settingsPanel.className='training-panel training-settings';settingsPanel.hidden=true;
-  settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>مسافة الكاميرا <input data-key="distance" type="range" min="3.5" max="8" step=".1"></label><label>ارتفاع الكاميرا <input data-key="height" type="range" min="1" max="2.8" step=".05"></label><label>مجال الرؤية <input data-key="fov" type="range" min="50" max="85"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>60</option><option>90</option><option>120</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="high">عالية جداً</option><option value="balanced">عالية</option><option value="performance">متوسطة</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
+  settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>مسافة الكاميرا <input data-key="distance" type="range" min="3.5" max="8" step=".1"></label><label>ارتفاع الكاميرا <input data-key="height" type="range" min="1" max="2.8" step=".05"></label><label>مجال الرؤية <input data-key="fov" type="range" min="50" max="85"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>حجم عصا التحكم <input data-key="stickSize" type="range" min="90" max="170" step="2"></label><label>شفافية الأزرار <input data-key="hudOpacity" type="range" min=".35" max="1" step=".05"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>45</option><option>60</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="ultra">فائقة</option><option value="high">عالية جداً</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
   root.append(settingsPanel);
   const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
-  const defaults={sensitivity:1,distance:5.2,height:1.55,fov:62,walk:2.8,run:6,fps:60,quality:'high',shadows:true};
+  const defaults={sensitivity:1,distance:5.2,height:1.55,fov:62,walk:2.8,run:6,stickSize:124,hudOpacity:.78,fps:60,quality:'ultra',shadows:true};
   let settings={...defaults};try{settings={...defaults,...JSON.parse(localStorage.getItem('avatar-training-settings')||'{}')};}catch{}
   const saveSettings=()=>{try{localStorage.setItem('avatar-training-settings',JSON.stringify(settings));}catch{}};
-  const applySettings=()=>{settingsPanel.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;if(el.type==='checkbox')el.checked=!!settings[k];else el.value=settings[k];});const scale=settings.quality==='performance'?1:settings.quality==='balanced'?1.5:2;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));renderer.shadowMap.enabled=!!settings.shadows;sun.castShadow=!!settings.shadows;camera.fov=settings.fov;camera.updateProjectionMatrix();};
+  const applySettings=()=>{settingsPanel.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;if(el.type==='checkbox')el.checked=!!settings[k];else el.value=settings[k];});const scale=settings.quality==='ultra'?2:1.5;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));renderer.shadowMap.enabled=!!settings.shadows;sun.castShadow=!!settings.shadows;camera.fov=settings.fov;camera.updateProjectionMatrix();stick.style.width=stick.style.height=settings.stickSize+'px';root.querySelector('.training-stick-knob').style.width=root.querySelector('.training-stick-knob').style.height=Math.round(settings.stickSize*.42)+'px';root.querySelectorAll('.training-actions button,.training-menu-button').forEach(el=>el.style.opacity=String(settings.hudOpacity));};
   settingsPanel.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{settings[el.dataset.key]=el.type==='checkbox'?el.checked:(el.tagName==='SELECT'?(el.dataset.key==='fps'?Number(el.value):el.value):Number(el.value));applySettings();saveSettings();}));
   settingsPanel.querySelector('.training-panel-head button').onclick=()=>settingsPanel.hidden=true;
   settingsPanel.querySelector('.training-wide').onclick=()=>{settings={...defaults};applySettings();saveSettings();};applySettings();
@@ -212,6 +214,8 @@ export function openTraining(stage, onExit) {
     const inputLen = Math.hypot(moveX, moveZ);
     if (inputLen > .06 && activeEmote) activeEmote = null;
     if (inputLen > .06) {
+      // Moving cancels a selected dance/emote and returns to locomotion immediately.
+      activeEmote = null;
       const speed = sprint ? settings.run : settings.walk;
       const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
@@ -225,6 +229,9 @@ export function openTraining(stage, onExit) {
         else { if (!proceduralGait) { mixer.stopAllAction(); currentAction = null; restorePose(); } proceduralGait = true; }
       }
     } else if (!activeEmote) { proceduralGait = false; restorePose(); play(idleClip); }
+    // Advance the selected clip first; apply the fallback gait afterwards so the mixer
+    // cannot overwrite the procedural leg/arm swing in the same frame.
+    mixer.update(dt);
     if (proceduralGait) {
       const phase = now * (sprint ? .014 : .009) * Math.max(.35, inputLen);
       const swing = Math.sin(phase) * (sprint ? .72 : .48);
@@ -240,7 +247,6 @@ export function openTraining(stage, onExit) {
     vertical = Math.max(0, vertical + jumpV * dt);
     if (vertical <= 0) { vertical = 0; jumpV = 0; }
     avatar.position.y = floor + vertical;
-    mixer.update(dt);
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
     const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -248,7 +254,7 @@ export function openTraining(stage, onExit) {
     desiredCamera.y += settings.height + cameraPitch * 2;
     camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
     camera.lookAt(target);
-    if (settings.fps >= 120 || now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
+    if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
