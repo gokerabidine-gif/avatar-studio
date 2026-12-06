@@ -277,7 +277,7 @@ export function openTraining(stage, onExit) {
     if (inputLen > .10) {
       moving = true;
       lastMoveInputAt = now;
-    } else if (moving && inputLen < .045 && now - lastMoveInputAt > 260) {
+    } else if (moving && now - lastMoveInputAt > 260) {
       moving = false;
     }
     if (moving && activeEmote) activeEmote = null;
