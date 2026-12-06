@@ -88,8 +88,11 @@ export function openTraining(stage, onExit) {
   const pickClip = (pattern) => clips.find(c => pattern.test(clipName(c)));
   const idleClip = pickClip(/idle|stand|breath|neutral/i) || clips[0];
   // Prefer a real forward walk cycle from the same rig; never use an arbitrary dance as locomotion.
-  const walkClip = pickClip(/walk|walking|walkcycle|locomotion|moveforward/i);
-  const runClip = pickClip(/run|jog|sprint|running/i) || walkClip;
+  const hasLegTracks = clip => (clip?.tracks || []).some(t => /upleg|thigh|lowerleg|calf|shin|leftleg|rightleg/i.test(t.name));
+  // A clip name alone is not enough: require actual leg animation tracks,
+  // otherwise the avatar can slide while a non-locomotion clip loops.
+  const walkClip = clips.find(c => /walk|walking|walkcycle|locomotion|moveforward/i.test(clipName(c)) && hasLegTracks(c));
+  const runClip = clips.find(c => /run|jog|sprint|running/i.test(clipName(c)) && hasLegTracks(c)) || walkClip;
   let currentAction = null;
   const play = (clip) => {
     if (!clip) return;
@@ -165,8 +168,8 @@ export function openTraining(stage, onExit) {
   canvas.addEventListener('pointercancel', stopCamera);
 
   // Animation fallback: rigs without a walk/run clip get a lightweight skeletal gait.
-  const findBone = (re) => { let found = null; avatar.traverse(o => { if (o.isBone && !found && re.test(o.name.replace(/[^a-z0-9]/gi, ''))) found = o; }); return found; };
-  const gait = { leftLeg: findBone(/leftupleg|leftthigh|thigh_l/i), rightLeg: findBone(/rightupleg|rightthigh|thigh_r/i), leftArm: findBone(/leftupperarm|leftarm$/i), rightArm: findBone(/rightupperarm|rightarm$/i), leftKnee: findBone(/leftlowerleg|leftleg$/i), rightKnee: findBone(/rightlowerleg|rightleg$/i) };
+  const findBone = (re) => { let found = null; avatar.traverse(o => { const n=String(o.name||'').replace(/[^a-z0-9]/gi,''); if (o.isBone && !found && re.test(n)) found = o; }); return found; };
+  const gait = { leftLeg: findBone(/leftupleg|leftthigh|leftlegupper|thigh_l|leftleg$/i), rightLeg: findBone(/rightupleg|rightthigh|rightlegupper|thigh_r|rightleg$/i), leftArm: findBone(/leftupperarm|leftarm$/i), rightArm: findBone(/rightupperarm|rightarm$/i), leftKnee: findBone(/leftlowerleg|leftcalf|leftshin|leftleglower/i), rightKnee: findBone(/rightlowerleg|rightcalf|rightshin|rightleglower/i) };
   const restPose = new Map(Object.values(gait).filter(Boolean).map(b => [b, b.quaternion.clone()]));
   const restorePose = () => restPose.forEach((q,b) => b.quaternion.copy(q));
   let proceduralGait = false, activeEmote = null;
