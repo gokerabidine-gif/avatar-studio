@@ -305,3 +305,33 @@ button.primary, button.active { background: var(--accent); border-color: var(--a
   .training-stick { width:140px; height:140px; }
   .training-actions { flex-direction:row; }
 }
+
+
+/* Training HUD additions: independent overlays; no changes to the editor UI. */
+#training-mode .training-menu-button {
+  position:absolute; top:72px; right:14px; z-index:4;
+  color:#fff; background:rgba(20,30,25,.78); border:1px solid rgba(255,255,255,.45);
+  padding:10px 13px; border-radius:12px; font-weight:700; touch-action:manipulation;
+}
+#training-mode .training-settings-button { top:122px; }
+#training-mode .training-panel {
+  position:absolute; z-index:8; top:174px; right:12px; width:min(330px,calc(100vw - 24px));
+  max-height:min(62vh,560px); overflow:auto; padding:12px; border-radius:16px;
+  color:#fff; background:rgba(15,22,20,.94); border:1px solid rgba(255,255,255,.25);
+  box-shadow:0 10px 32px rgba(0,0,0,.35); backdrop-filter:blur(10px);
+}
+#training-mode .training-panel[hidden] { display:none; }
+#training-mode .training-panel-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+#training-mode .training-panel button { color:#fff; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.25); }
+#training-mode .training-emote-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+#training-mode .training-emote-list button { min-height:42px; }
+#training-mode .training-settings label { display:flex; flex-direction:column; gap:5px; margin:10px 0; font-size:13px; }
+#training-mode .training-settings input[type="range"] { width:100%; accent-color:#7fc69a; }
+#training-mode .training-settings select { min-height:38px; color:#fff; background:#303b35; border:1px solid #718078; border-radius:8px; padding:6px; }
+#training-mode .training-settings input[type="checkbox"] { accent-color:#61a97a; }
+#training-mode .training-wide { width:100%; margin-top:10px; min-height:40px; }
+@media (max-width:600px) {
+  #training-mode .training-menu-button { top:66px; right:10px; font-size:12px; padding:8px 10px; }
+  #training-mode .training-settings-button { top:110px; }
+  #training-mode .training-panel { top:158px; }
+}
