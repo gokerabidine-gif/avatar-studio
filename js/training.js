@@ -174,6 +174,10 @@ export function openTraining(stage, onExit) {
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
+  // Horizontal 360-degree camera orbit, controlled by dragging on the game view.
+  let cameraOrbitYaw = 0;
+  let cameraDragPointer = null;
+  let cameraLastPointerX = 0;
   // Some imported GLB clips animate the Armature/scene-node scale rather than
   // only bones. Preserve every non-bone node transform around mixer.update()
   // so an animation cannot make the avatar appear to zoom in/out.
@@ -199,6 +203,26 @@ export function openTraining(stage, onExit) {
   const observer = new ResizeObserver(resize);
   observer.observe(root);
   resize();
+
+  // Drag anywhere on the 3D view to orbit the camera around the avatar.
+  // The joystick and action buttons remain independent controls.
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cameraDragPointer = e.pointerId;
+    cameraLastPointerX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== cameraDragPointer) return;
+    const deltaX = e.clientX - cameraLastPointerX;
+    cameraLastPointerX = e.clientX;
+    cameraOrbitYaw -= deltaX * 0.008 * settings.sensitivity;
+  });
+  const releaseCameraDrag = e => {
+    if (e.pointerId === cameraDragPointer) cameraDragPointer = null;
+  };
+  canvas.addEventListener('pointerup', releaseCameraDrag);
+  canvas.addEventListener('pointercancel', releaseCameraDrag);
 
   const stick = root.querySelector('#training-stick');
   const knob = root.querySelector('#training-knob');
@@ -400,16 +424,20 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Original third-person camera mount: fixed local offset transformed
-    // by the avatar's full quaternion, following the original rig behavior.
-    target.set(0, CAMERA_TARGET_HEIGHT, 0)
-      .applyQuaternion(avatar.quaternion)
-      .add(avatar.position);
+    // Original third-person mount plus a user-controlled 360-degree horizontal orbit.
+    // Dragging changes only the camera angle; avatar movement and facing remain untouched.
+    const cameraYaw = avatar.rotation.y + cameraOrbitYaw;
+    const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
+    target.set(
+      avatar.position.x,
+      avatar.position.y + CAMERA_TARGET_HEIGHT,
+      avatar.position.z
+    );
     desiredCamera.set(
-      0,
-      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
-    ).applyQuaternion(avatar.quaternion).add(avatar.position);
+      avatar.position.x - Math.sin(cameraYaw) * horizontalOffset,
+      avatar.position.y + CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      avatar.position.z - Math.cos(cameraYaw) * horizontalOffset
+    );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
