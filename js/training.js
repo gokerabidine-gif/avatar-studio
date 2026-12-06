@@ -346,9 +346,10 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Movement is relative to camera heading, like a third-person game.
-      const forward = new THREE.Vector3(Math.sin(cameraYaw), 0, Math.cos(cameraYaw));
-      const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+      // Preserve the original avatar-relative movement controls.
+      const playerYaw = avatar.rotation.y;
+      const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
+      const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
@@ -429,14 +430,16 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Fixed-radius primary camera follows only avatar position, never avatar yaw.
-    const followDistance = CAMERA_FOLLOW_DISTANCE;
-    target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
+    // Close third-person camera: orbit yaw is an offset around the avatar.
+    // Keep the camera near the upper body so roughly the upper half is framed.
+    const followDistance = 2.2;
+    const orbitYaw = avatar.rotation.y + cameraYaw;
+    target.set(avatar.position.x, floor + 1.40, avatar.position.z);
     const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
-      target.x - Math.sin(cameraYaw) * horizontalDistance,
+      target.x - Math.sin(orbitYaw) * horizontalDistance,
       target.y + Math.sin(CAMERA_PITCH) * followDistance,
-      target.z - Math.cos(cameraYaw) * horizontalDistance
+      target.z - Math.cos(orbitYaw) * horizontalDistance
     );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
