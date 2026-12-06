@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraOrbitYaw = 0, cameraYaw = Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -214,7 +214,7 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    cameraYaw -= dx * .006 * settings.sensitivity;
+    cameraOrbitYaw -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -328,15 +328,17 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
+      // Keep the orbit relative to the avatar's heading so the camera turns
+      // with the character instead of remaining fixed in world space.
+      cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
       const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
       avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
-      // Correct the avatar's left/right facing response while preserving forward/back facing.
-      avatar.rotation.y = Math.atan2(-direction.x, direction.z);
-      // Movement remains camera-relative, while the camera orbit angle is
-      // independent so the player can look around the avatar through 360 degrees.
+      // Face the actual travel vector (local +Z is forward in this avatar root).
+      avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
 
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
@@ -401,6 +403,10 @@ export function openTraining(stage, onExit) {
     // Orbit around the avatar without losing the follow target. cameraYaw is
     // changed only by touch-drag; distance and height stay fixed around the
     // avatar, so a full 360-degree orbit never lets the character drift away.
+    // Follow the avatar's heading every frame. The camera radius is invariant
+    // during idle, walking, and sprinting; only orbit/pitch or the distance
+    // slider can alter the framing.
+    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
