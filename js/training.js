@@ -401,8 +401,9 @@ export function openTraining(stage, onExit) {
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
     // Fixed third-person follow camera: maintain the configured distance and
-    // height directly behind the avatar. Its position is recalculated from the
-    // avatar's current facing direction every frame.
+    // height directly behind the avatar. Derive yaw every frame so touch-drag
+    // cannot leave the camera orbiting independently of the character.
+    cameraYaw = avatar.rotation.y + Math.PI;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
