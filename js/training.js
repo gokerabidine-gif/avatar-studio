@@ -416,7 +416,7 @@ export function openTraining(stage, onExit) {
     // Keep the camera directly behind the avatar, matching the supplied reference.
     // Its offset is a fixed-length vector: turning changes the offset direction,
     // never its distance. Movement heading remains independent to avoid yaw feedback.
-    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
+    cameraYaw = cameraOrbitYaw;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
