@@ -169,6 +169,11 @@ export function openTraining(stage, onExit) {
   // Hysteresis prevents tiny joystick fluctuations around the dead-zone from
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
+  let wasMoving = false;
+  // Lock the movement reference heading for each continuous joystick hold.
+  // This prevents diagonal input from feeding the avatar's changing yaw back
+  // into its own movement vector, which otherwise makes the camera swing.
+  let movementBaseYaw = 0;
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
@@ -333,6 +338,8 @@ export function openTraining(stage, onExit) {
     } else {
       moving = false;
     }
+    if (moving && !wasMoving) movementBaseYaw = avatar.rotation.y;
+    wasMoving = moving;
     if (moving && activeEmote) activeEmote = null;
 
     if (moving) {
@@ -340,7 +347,7 @@ export function openTraining(stage, onExit) {
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
       // Preserve the original avatar-relative movement controls.
-      const playerYaw = avatar.rotation.y;
+      const playerYaw = movementBaseYaw;
       const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
       const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
