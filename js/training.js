@@ -148,6 +148,32 @@ export function openTraining(stage, onExit) {
   canvas.addEventListener('pointerup', stopCamera);
   canvas.addEventListener('pointercancel', stopCamera);
 
+  // Animation fallback: rigs without a walk/run clip get a lightweight skeletal gait.
+  const findBone = (re) => { let found = null; avatar.traverse(o => { if (o.isBone && !found && re.test(o.name.replace(/[^a-z0-9]/gi, ''))) found = o; }); return found; };
+  const gait = { leftLeg: findBone(/leftupleg|leftthigh|thigh_l/i), rightLeg: findBone(/rightupleg|rightthigh|thigh_r/i), leftArm: findBone(/leftupperarm|leftarm$/i), rightArm: findBone(/rightupperarm|rightarm$/i), leftKnee: findBone(/leftlowerleg|leftleg$/i), rightKnee: findBone(/rightlowerleg|rightleg$/i) };
+  const restPose = new Map(Object.values(gait).filter(Boolean).map(b => [b, b.quaternion.clone()]));
+  const restorePose = () => restPose.forEach((q,b) => b.quaternion.copy(q));
+  let proceduralGait = false, activeEmote = null;
+  const emotePanel = document.createElement('div'); emotePanel.className='training-panel'; emotePanel.hidden=true;
+  emotePanel.innerHTML='<div class="training-panel-head"><b>الحركات والرقصات</b><button type="button">✕</button></div><div class="training-emote-list"></div><button type="button" class="training-wide">إيقاف الحركة</button>';
+  root.append(emotePanel);
+  const emoteList=emotePanel.querySelector('.training-emote-list');
+  (clips || []).filter(c=>!/(walk|walking|run|jog|sprint|locomotion)/i.test(c.name)).forEach(clip=>{const b=document.createElement('button');b.textContent=clip.name;b.onclick=()=>{activeEmote=clip;proceduralGait=false;play(clip);emotePanel.hidden=true;};emoteList.append(b);});
+  if(!emoteList.children.length) emoteList.textContent='لا توجد حركات إضافية لهذا النموذج.';
+  emotePanel.querySelector('.training-panel-head button').onclick=()=>emotePanel.hidden=true;
+  emotePanel.querySelector('.training-wide').onclick=()=>{activeEmote=null;play(idleClip);};
+  const emoteButton=document.createElement('button');emoteButton.className='training-menu-button';emoteButton.textContent='الحركات والرقصات';emoteButton.onclick=()=>{emotePanel.hidden=!emotePanel.hidden;};root.append(emoteButton);
+  const settingsPanel=document.createElement('div');settingsPanel.className='training-panel training-settings';settingsPanel.hidden=true;
+  settingsPanel.innerHTML='<div class="training-panel-head"><b>إعدادات التدريب</b><button type="button">✕</button></div><label>حساسية الكاميرا <input data-key="sensitivity" type="range" min=".2" max="2" step=".05"></label><label>مسافة الكاميرا <input data-key="distance" type="range" min="3.5" max="8" step=".1"></label><label>ارتفاع الكاميرا <input data-key="height" type="range" min="1" max="2.8" step=".05"></label><label>مجال الرؤية <input data-key="fov" type="range" min="50" max="85"></label><label>سرعة المشي <input data-key="walk" type="range" min="1.5" max="5" step=".1"></label><label>سرعة الركض <input data-key="run" type="range" min="3" max="9" step=".1"></label><label>معدل الإطارات <select data-key="fps"><option>30</option><option>60</option><option>90</option><option>120</option></select></label><label>جودة الرسومات <select data-key="quality"><option value="high">عالية جداً</option><option value="balanced">عالية</option><option value="performance">متوسطة</option></select></label><label><input data-key="shadows" type="checkbox"> الظلال</label><button class="training-wide" type="button">استعادة الافتراضي</button>';
+  root.append(settingsPanel);
+  const settingsButton=document.createElement('button');settingsButton.className='training-menu-button training-settings-button';settingsButton.textContent='⚙ الإعدادات';settingsButton.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;};root.append(settingsButton);
+  const defaults={sensitivity:1,distance:5.2,height:1.55,fov:62,walk:2.8,run:6,fps:60,quality:'high',shadows:true};
+  let settings={...defaults};try{settings={...defaults,...JSON.parse(localStorage.getItem('avatar-training-settings')||'{}')};}catch{}
+  const saveSettings=()=>{try{localStorage.setItem('avatar-training-settings',JSON.stringify(settings));}catch{}};
+  const applySettings=()=>{settingsPanel.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;if(el.type==='checkbox')el.checked=!!settings[k];else el.value=settings[k];});const scale=settings.quality==='performance'?1:settings.quality==='balanced'?1.5:2;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));renderer.shadowMap.enabled=!!settings.shadows;sun.castShadow=!!settings.shadows;camera.fov=settings.fov;camera.updateProjectionMatrix();};
+  settingsPanel.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{settings[el.dataset.key]=el.type==='checkbox'?el.checked:(el.tagName==='SELECT'?(el.dataset.key==='fps'?Number(el.value):el.value):Number(el.value));applySettings();saveSettings();}));
+  settingsPanel.querySelector('.training-panel-head button').onclick=()=>settingsPanel.hidden=true;
+  settingsPanel.querySelector('.training-wide').onclick=()=>{settings={...defaults};applySettings();saveSettings();};applySettings();
   const exit = () => {
     if (!alive) return;
     alive = false;
