@@ -260,7 +260,7 @@ export function openTraining(stage, onExit) {
   let proceduralGait = false, activeEmote = null, gaitPhase = 0;
   // Training stays minimal: map, third-person orbit, movement joystick and run button.
   const settings = { sensitivity: 1, walk: 2.8, run: 6, fps: 60 };
-  const CAMERA_FOLLOW_DISTANCE = 3.6;
+  const CAMERA_FOLLOW_DISTANCE = 2.0;
   const CAMERA_TARGET_HEIGHT = 1.40;
   const CAMERA_PITCH = .18;
   const exit = () => {
@@ -400,16 +400,24 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Restore the original camera mount: fixed local offset transformed by
-    // the avatar's full quaternion, exactly following the original rig behavior.
-    target.set(0, CAMERA_TARGET_HEIGHT, 0)
-      .applyQuaternion(avatar.quaternion)
-      .add(avatar.position);
+    // Camera is anchored to the gameplay root position and yaw only.
+    // Do not inherit the animated rig's quaternion/scale: GLB rigs may animate
+    // parent nodes and make a camera mounted to the full avatar transform appear
+    // to zoom or tilt while locomotion is playing. Keep a single invariant
+    // world-space offset for idle, walk and run.
+    const yaw = avatar.rotation.y;
+    const backX = -Math.sin(yaw) * CAMERA_FOLLOW_DISTANCE;
+    const backZ = -Math.cos(yaw) * CAMERA_FOLLOW_DISTANCE;
+    target.set(
+      avatar.position.x,
+      avatar.position.y + CAMERA_TARGET_HEIGHT,
+      avatar.position.z
+    );
     desiredCamera.set(
-      0,
-      CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
-    ).applyQuaternion(avatar.quaternion).add(avatar.position);
+      avatar.position.x + backX,
+      avatar.position.y + CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      avatar.position.z + backZ
+    );
     camera.position.copy(desiredCamera);
     camera.lookAt(target);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
