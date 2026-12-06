@@ -171,7 +171,7 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraYaw = avatar.rotation.y + Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraOrbitYaw = 0, movementYaw = avatar.rotation.y + Math.PI, cameraYaw = avatar.rotation.y + Math.PI, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   const resize = () => {
@@ -214,7 +214,8 @@ export function openTraining(stage, onExit) {
     if (e.pointerId !== cameraPointer) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
-    cameraYaw -= dx * .006 * settings.sensitivity;
+    cameraOrbitYaw -= dx * .006 * settings.sensitivity;
+    movementYaw -= dx * .006 * settings.sensitivity;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
   });
   const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
@@ -332,7 +333,7 @@ export function openTraining(stage, onExit) {
       // Do not derive this heading from avatar.rotation every frame: doing so
       // feeds strafe-facing rotation back into the movement vector and creates
       // a continuous yaw spiral (the camera appears to swing around the player).
-      const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+      const forward = new THREE.Vector3(-Math.sin(movementYaw), 0, -Math.cos(movementYaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
       avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
@@ -412,9 +413,11 @@ export function openTraining(stage, onExit) {
     avatar.position.y = floor + bodyBounce;
 
     target.set(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-    // Keep a constant camera orbit heading and radius around the player root.
-    // The target follows the player position; only deliberate touch-drag changes
-    // yaw/pitch, and the distance slider changes the radius.
+    // The camera follows behind the character's facing direction, while the
+    // movement basis remains independent. This avoids feeding the character's
+    // strafe turn back into the next movement vector (a yaw-feedback loop).
+    // Touch drag adjusts both the orbit offset and the camera-relative input basis.
+    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitYaw;
     const horizontalDistance = settings.distance * Math.cos(cameraPitch);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
