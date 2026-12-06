@@ -171,7 +171,9 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let lastMoveInputAt = 0;
-  let cameraYaw = Math.PI, cameraOrbitOffset = 0, cameraPitch = .18, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  let cameraYaw = Math.PI, last = performance.now(), lastDraw = 0, raf = 0, alive = true;
+  // Rigid third-person camera: fixed behind-the-back offset, no independent orbit or tilt input.
+  const CAMERA_PITCH = .18;
   const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
   const target = new THREE.Vector3();
   // Some imported GLB clips animate the Armature/scene-node scale rather than
@@ -216,20 +218,7 @@ export function openTraining(stage, onExit) {
   root.querySelector('#training-run').addEventListener('pointerup', stopRun);
   root.querySelector('#training-run').addEventListener('pointercancel', stopRun);
   root.querySelector('#training-run').addEventListener('pointerleave', stopRun);
-  let cameraPointer = null, prevX = 0, prevY = 0;
-  canvas.addEventListener('pointerdown', e => { cameraPointer = e.pointerId; prevX = e.clientX; prevY = e.clientY; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => {
-    if (e.pointerId !== cameraPointer) return;
-    const dx = e.clientX - prevX, dy = e.clientY - prevY;
-    prevX = e.clientX; prevY = e.clientY;
-    // Orbit the camera around the avatar; a full horizontal drag makes a 360° turn.
-    cameraOrbitOffset -= dx * .006 * settings.sensitivity;
-    cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * .003 * settings.sensitivity, -.35, .85);
-  });
-  const stopCamera = e => { if (e.pointerId === cameraPointer) cameraPointer = null; };
-  canvas.addEventListener('pointerup', stopCamera);
-  canvas.addEventListener('pointercancel', stopCamera);
-
+  // Touching or dragging the scene never moves the camera independently.
   // Procedural Mixamo-compatible fallback, used only when no real bound walk clip exists.
   const findBone = (side, part) => {
     const patterns = {
@@ -434,12 +423,12 @@ export function openTraining(stage, onExit) {
     target.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
     // Follow the avatar's heading while retaining the user's 360-degree orbit offset.
     // This keeps the avatar centered and the camera behind it during joystick turns.
-    cameraYaw = avatar.rotation.y + Math.PI + cameraOrbitOffset;
+    cameraYaw = avatar.rotation.y + Math.PI;
     const followDistance = CAMERA_FOLLOW_DISTANCE;
-    const horizontalDistance = followDistance * Math.cos(cameraPitch);
+    const horizontalDistance = followDistance * Math.cos(CAMERA_PITCH);
     desiredCamera.set(
       target.x + Math.sin(cameraYaw) * horizontalDistance,
-      target.y + Math.sin(cameraPitch) * followDistance,
+      target.y + Math.sin(CAMERA_PITCH) * followDistance,
       target.z + Math.cos(cameraYaw) * horizontalDistance
     );
     camera.position.copy(desiredCamera);
