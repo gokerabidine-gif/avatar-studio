@@ -148,9 +148,10 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // The bundled GLB Walk clips are 1.2 seconds long. Trimming from 1.0s
-  // leaves only 0.2s and makes the walking cycle unnaturally fast.
-  const walkClip = asInPlaceLocomotion(walkSourceClip);
+  // Skip the anticipatory lead-in, but retain the remainder of the authored
+  // walk cycle. Starting at 0.5s avoids the initial backward weight shift
+  // without reducing a 1.2s clip to the tiny 0.2s fragment caused by 1.0s.
+  const walkClip = asInPlaceLocomotion(walkSourceClip, 0.5);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
@@ -268,6 +269,8 @@ export function openTraining(stage, onExit) {
     knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`;
   };
   stick.addEventListener('pointerdown', e => {
+    // Keep joystick pointer capture independent from the camera drag handler.
+    e.stopPropagation();
     stickPointer = e.pointerId;
     stickEngaged = true;
     stickOriginX = e.clientX;
@@ -276,7 +279,11 @@ export function openTraining(stage, onExit) {
     knob.style.transform = 'translate(0,0)';
     stick.setPointerCapture(e.pointerId);
   });
-  stick.addEventListener('pointermove', e => { if (e.pointerId === stickPointer) setStick(e); });
+  stick.addEventListener('pointermove', e => {
+    if (e.pointerId !== stickPointer) return;
+    e.stopPropagation();
+    setStick(e);
+  });
   const releaseStick = e => { if (e.pointerId !== stickPointer) return; stickPointer = null; stickEngaged = false; heldMoveX = heldMoveZ = 0; moveX = moveZ = 0; knob.style.transform = 'translate(0,0)'; };
   stick.addEventListener('pointerup', releaseStick);
   stick.addEventListener('pointercancel', releaseStick);
