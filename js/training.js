@@ -193,10 +193,10 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let wasMoving = false;
-  // Lock movement to the avatar's current facing at the start of each
-  // joystick hold. This keeps the forward input aligned with the character,
-  // rather than allowing camera orbit yaw to make the body walk backward.
-  let movementBaseYaw = avatar.rotation.y;
+  // Joystick forward is locked to the current third-person camera heading
+  // at the start of each input. The camera is behind the avatar, so pushing
+  // up always moves away from the camera; animation never drives root motion.
+  let movementBaseYaw = cameraOrbitYaw;
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
@@ -393,7 +393,7 @@ export function openTraining(stage, onExit) {
     // atan2(0, 0) reset the avatar heading and swings the camera on contact.
     // Start movement only after a deliberate direction leaves the dead zone.
     moving = inputLen > .10;
-    if (moving && !wasMoving) movementBaseYaw = avatar.rotation.y;
+    if (moving && !wasMoving) movementBaseYaw = cameraOrbitYaw;
     if (moving) lastMoveInputAt = now;
     wasMoving = moving;
     if (moving && activeEmote) activeEmote = null;
