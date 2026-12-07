@@ -137,15 +137,12 @@ export function openTraining(stage, onExit) {
   const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = asInPlaceLocomotion(runSourceClip);
   let currentAction = null;
-  const play = (clip) => {
+  const play = (clip, startAt = 0) => {
     if (!clip) return;
     const next = mixer.clipAction(clip);
 
-    // Critical: movement calls play() every render frame. Never inspect
-    // isRunning() and reset the same action from that hot path: an action can
-    // briefly report not-running during a transition, which restarts its
-    // animation clock at frame zero and creates the repeated first-step gait.
-    // Keep the current action's clock untouched until the requested clip changes.
+    // Movement calls play() every render frame. Never reset the same action
+    // from that hot path; only reset when switching to a different clip.
     if (currentAction === next) return;
 
     next.enabled = true;
@@ -153,6 +150,11 @@ export function openTraining(stage, onExit) {
     next.clampWhenFinished = false;
     next.setLoop(THREE.LoopRepeat, Infinity);
     next.reset();
+    // The source Walk motion has a short lead-in before its intended gait.
+    // Start beyond that anticipation segment so the first joystick frame
+    // does not play the backward weight-shift/step before forward locomotion.
+    // Clamp for shorter clips; this changes only the cloned training action.
+    next.time = THREE.MathUtils.clamp(startAt, 0, Math.max(0, clip.duration - 0.05));
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
     next.play();
@@ -365,7 +367,7 @@ export function openTraining(stage, onExit) {
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
-        play(locomotion);
+        play(locomotion, 0.5);
       } else {
         if (!proceduralGait) {
           mixer.stopAllAction();
