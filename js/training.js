@@ -74,7 +74,9 @@ export function openTraining(stage, onExit) {
   // A soft sky-lit horizon and natural terrain only; no buildings, vehicles, bots or missions.
   const avatar = cloneSkinned(stage.character);
   avatar.position.set(0, 0, 0);
-  avatar.rotation.y = 0;
+  // Preserve the character's authored/editor orientation; forcing zero can
+  // reverse the apparent forward direction for models corrected in the editor.
+  const initialAvatarYaw = avatar.rotation.y;
   avatar.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   scene.add(avatar);
   const fixedAvatarScale = avatar.scale.clone();
@@ -199,7 +201,7 @@ export function openTraining(stage, onExit) {
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
   const direction = new THREE.Vector3();
   // Horizontal 360-degree camera orbit, controlled by dragging on the game view.
-  let cameraOrbitYaw = 0;
+  let cameraOrbitYaw = initialAvatarYaw;
   // The camera is rigidly mounted to the avatar heading. No yaw lag.
   // User orbit is applied as a local offset around the same fixed mount.
   let cameraDragPointer = null;
