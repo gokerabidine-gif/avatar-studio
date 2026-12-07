@@ -177,8 +177,7 @@ export function openTraining(stage, onExit) {
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
-  const direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
-  const target = new THREE.Vector3();
+  const direction = new THREE.Vector3();
   // Horizontal 360-degree camera orbit, controlled by dragging on the game view.
   let cameraOrbitYaw = 0;
   // The camera is rigidly mounted to the avatar heading. No yaw lag.
@@ -294,6 +293,22 @@ export function openTraining(stage, onExit) {
   const CAMERA_FOLLOW_DISTANCE = 2.0;
   const CAMERA_TARGET_HEIGHT = 1.40;
   const CAMERA_PITCH = .18;
+  // A real child rig: the camera inherits the avatar's exact world heading.
+  // Cancel avatar scale on the rig so the camera distance stays in world units.
+  const cameraMount = new THREE.Group();
+  cameraMount.scale.set(
+    1 / Math.max(Math.abs(avatar.scale.x), 0.0001),
+    1 / Math.max(Math.abs(avatar.scale.y), 0.0001),
+    1 / Math.max(Math.abs(avatar.scale.z), 0.0001)
+  );
+  avatar.add(cameraMount);
+  cameraMount.add(camera);
+  camera.position.set(
+    0,
+    Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+    -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
+  );
+  camera.rotation.set(-CAMERA_PITCH, 0, 0);
   const exit = () => {
     if (!alive) return;
     alive = false;
@@ -433,24 +448,12 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // Rigid third-person mount: anchor to the avatar root and rotate the
-    // fixed-length offset with the avatar. This removes yaw-follow lag entirely.
-    // The orbit is a rotation of that same mount, not a second camera mode.
-    const cameraAnchorY = floor + CAMERA_TARGET_HEIGHT;
-    target.set(avatar.position.x, cameraAnchorY, avatar.position.z);
-    const mountYaw = avatar.rotation.y + cameraOrbitYaw;
-    const horizontalOffset = Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE;
-    desiredCamera.set(
-      -Math.sin(mountYaw) * horizontalOffset,
-      Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-      -Math.cos(mountYaw) * horizontalOffset
-    );
-    desiredCamera.add(target);
-    camera.position.copy(desiredCamera);
-    camera.lookAt(target);
-    // Keep the actual camera-to-target distance invariant on every frame.
-    camera.position.sub(target).setLength(CAMERA_FOLLOW_DISTANCE).add(target);
-    camera.lookAt(target);
+    // The camera is a child of the avatar, not an independently positioned
+    // world camera. Its yaw therefore follows every avatar turn in the same
+    // frame, exactly like a rigid PUBG-style third-person shoulder rig.
+    // Counter the procedural root bounce so the camera height remains steady.
+    cameraMount.position.set(0, CAMERA_TARGET_HEIGHT - bodyBounce, 0);
+    cameraMount.rotation.y = cameraOrbitYaw;
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
   };
