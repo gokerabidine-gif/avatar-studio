@@ -106,12 +106,12 @@ export function openTraining(stage, onExit) {
   const walkSourceClip = clips.find(c => isWalkName(c) && hasBoundLegTracks(c));
   const runSourceClip = clips.find(c => isRunName(c) && hasBoundLegTracks(c)) || walkSourceClip;
 
-  // Convert locomotion clips with root translation into in-place cycles.
-  // The game already moves the avatar root from joystick input. Rocketbox's
-  // Walk clip also translates the Hips from the first frame to the last;
-  // repeating that track makes the pelvis jump back to its start every loop.
-  // Remove only the accumulated horizontal drift, preserving the original
-  // per-frame sway and all vertical pelvis motion. Source GLB clips stay intact.
+  // The joystick controls the avatar root position. Hips horizontal position
+  // tracks must therefore not move the body backward/forward inside that root.
+  // Remove horizontal pelvis translation from the cloned locomotion clips while
+  // preserving vertical pelvis bounce and every bone rotation. This prevents
+  // the first frames of a walk cycle from pulling the character backward before
+  // the root movement carries it forward. The source GLB animations stay intact.
   const inPlaceClipCache = new Map();
   const asInPlaceLocomotion = sourceClip => {
     if (!sourceClip) return null;
@@ -123,15 +123,11 @@ export function openTraining(stage, onExit) {
       const size = track.getValueSize();
       if (size !== 3 || track.times.length < 2) continue;
       const values = track.values;
-      const last = (track.times.length - 1) * size;
-      const driftX = values[last] - values[0];
-      const driftZ = values[last + 2] - values[2];
-      const duration = track.times[track.times.length - 1] - track.times[0];
-      if (!(duration > 0)) continue;
+      const baseX = values[0];
+      const baseZ = values[2];
       for (let i = 0; i < track.times.length; i++) {
-        const u = (track.times[i] - track.times[0]) / duration;
-        values[i * size] -= driftX * u;
-        values[i * size + 2] -= driftZ * u;
+        values[i * size] = baseX;
+        values[i * size + 2] = baseZ;
       }
       track.needsUpdate = true;
     }
