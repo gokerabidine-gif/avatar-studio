@@ -148,7 +148,9 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
+  // The bundled GLB Walk clips are 1.2 seconds long. Trimming from 1.0s
+  // leaves only 0.2s and makes the walking cycle unnaturally fast.
+  const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
