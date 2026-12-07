@@ -196,7 +196,7 @@ export function openTraining(stage, onExit) {
   // Joystick forward is locked to the current third-person camera heading
   // at the start of each input. The camera is behind the avatar, so pushing
   // up always moves away from the camera; animation never drives root motion.
-  let movementBaseYaw = cameraOrbitYaw;
+  let movementBaseYaw = initialAvatarYaw;
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
