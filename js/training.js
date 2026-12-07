@@ -190,8 +190,10 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let wasMoving = false;
-  // Camera orbit is the world-space heading used by both movement and camera.
-  // This keeps joystick directions camera-relative after a 360-degree orbit.
+  // Lock movement to the avatar's current facing at the start of each
+  // joystick hold. This keeps the forward input aligned with the character,
+  // rather than allowing camera orbit yaw to make the body walk backward.
+  let movementBaseYaw = avatar.rotation.y;
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
@@ -388,6 +390,7 @@ export function openTraining(stage, onExit) {
     // atan2(0, 0) reset the avatar heading and swings the camera on contact.
     // Start movement only after a deliberate direction leaves the dead zone.
     moving = inputLen > .10;
+    if (moving && !wasMoving) movementBaseYaw = avatar.rotation.y;
     if (moving) lastMoveInputAt = now;
     wasMoving = moving;
     if (moving && activeEmote) activeEmote = null;
@@ -396,9 +399,9 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Move relative to the current camera heading, not a stale heading
-      // captured when the joystick was first touched.
-      const moveYaw = cameraOrbitYaw;
+      // Use the avatar's facing direction as the movement basis.
+      // The camera can orbit independently without reversing forward travel.
+      const moveYaw = movementBaseYaw;
       const forward = new THREE.Vector3(Math.sin(moveYaw), 0, Math.cos(moveYaw));
       const right = new THREE.Vector3(Math.cos(moveYaw), 0, -Math.sin(moveYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX);
