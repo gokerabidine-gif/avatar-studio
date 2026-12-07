@@ -293,22 +293,13 @@ export function openTraining(stage, onExit) {
   const CAMERA_FOLLOW_DISTANCE = 2.0;
   const CAMERA_TARGET_HEIGHT = 1.40;
   const CAMERA_PITCH = .18;
-  // A real child rig: the camera inherits the avatar's exact world heading.
-  // Cancel avatar scale on the rig so the camera distance stays in world units.
-  const cameraMount = new THREE.Group();
-  cameraMount.scale.set(
-    1 / Math.max(Math.abs(avatar.scale.x), 0.0001),
-    1 / Math.max(Math.abs(avatar.scale.y), 0.0001),
-    1 / Math.max(Math.abs(avatar.scale.z), 0.0001)
-  );
-  avatar.add(cameraMount);
-  cameraMount.add(camera);
-  camera.position.set(
-    0,
-    Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
-    -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
-  );
-  camera.rotation.set(-CAMERA_PITCH, 0, 0);
+  // Keep the camera as a scene-level camera. Rebuild its fixed world-space
+  // offset from the avatar heading each frame; this avoids changing the
+  // character's scene graph or GLB rig while keeping a rigid third-person view.
+  const cameraTarget = new THREE.Vector3();
+  const cameraOffset = new THREE.Vector3();
+  camera.position.set(0, CAMERA_TARGET_HEIGHT + Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+    -Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE);
   const exit = () => {
     if (!alive) return;
     alive = false;
@@ -448,12 +439,18 @@ export function openTraining(stage, onExit) {
     const bodyBounce = proceduralGait ? Math.abs(Math.sin(gaitPhase * 2)) * (sprint ? .055 : .025) : 0;
     avatar.position.y = floor + bodyBounce;
 
-    // The camera is a child of the avatar, not an independently positioned
-    // world camera. Its yaw therefore follows every avatar turn in the same
-    // frame, exactly like a rigid PUBG-style third-person shoulder rig.
-    // Counter the procedural root bounce so the camera height remains steady.
-    cameraMount.position.set(0, CAMERA_TARGET_HEIGHT - bodyBounce, 0);
-    cameraMount.rotation.y = cameraOrbitYaw;
+    // Fixed-distance third-person follow: position is calculated from the
+    // avatar's current heading plus the user's 360-degree orbit offset.
+    // Camera remains outside the avatar hierarchy so the GLB stays untouched.
+    const followYaw = avatar.rotation.y + cameraOrbitYaw;
+    cameraTarget.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
+    cameraOffset.set(
+      -Math.sin(followYaw) * Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
+      -Math.cos(followYaw) * Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
+    );
+    camera.position.copy(cameraTarget).add(cameraOffset);
+    camera.lookAt(cameraTarget);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
   };
