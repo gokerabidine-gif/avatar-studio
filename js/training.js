@@ -152,11 +152,9 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // Use the exact authored MakeHuman Walk loop from moves.json:
-  // start=0.5s, loop=[1.0s, 2.6s]. The frames before 1.0s are an
-  // anticipatory backward weight shift, not the forward walking cycle.
-  // Keep the original gait keys and their timing inside the authored loop.
-  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
+  // Restore the complete original walk animation clip without trimming its
+  // authored lead-in, timing, or gait keys. Keep only the in-place root safeguard.
+  const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
@@ -174,10 +172,7 @@ export function openTraining(stage, onExit) {
     next.clampWhenFinished = false;
     next.setLoop(THREE.LoopRepeat, Infinity);
     next.reset();
-    // The source Walk motion has a short lead-in before its intended gait.
-    // Start beyond that anticipation segment so the first joystick frame
-    // does not play the backward weight-shift/step before forward locomotion.
-    // Clamp for shorter clips; this changes only the cloned training action.
+    // Preserve the original Walk animation's authored start position.
     next.time = THREE.MathUtils.clamp(startAt, 0, Math.max(0, clip.duration - 0.05));
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
@@ -420,7 +415,7 @@ export function openTraining(stage, onExit) {
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
-        play(locomotion, locomotion === walkClip ? 0 : 0.5);
+        play(locomotion, 0.5);
       } else {
         if (!proceduralGait) {
           mixer.stopAllAction();
