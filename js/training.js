@@ -386,7 +386,7 @@ export function openTraining(stage, onExit) {
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
-        play(locomotion, 0);
+        play(locomotion, locomotion === walkClip ? 0 : 0.5);
       } else {
         if (!proceduralGait) {
           mixer.stopAllAction();
