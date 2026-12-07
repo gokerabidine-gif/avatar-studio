@@ -150,11 +150,11 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // MakeHuman's moves.json defines the actual repeating Walk section as
-  // 1.0s through 2.6s. Starting at 0.5s still includes the anticipatory
-  // weight-shift; trim to the authored loop so the first forward input begins
-  // on a real forward-gait phase and the cycle does not replay its lead-in.
-  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
+  // The selected character's GLB owns its own Walk timeline. Do not apply
+  // MakeHuman source-mocap timestamps (1.0s–2.6s) to this independently
+  // authored clip: shorter GLB walks would be trimmed down to a few frames.
+  // Keep the full authored GLB cycle and only remove horizontal hips drift.
+  const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
