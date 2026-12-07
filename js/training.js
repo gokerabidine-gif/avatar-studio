@@ -113,10 +113,24 @@ export function openTraining(stage, onExit) {
   // the first frames of a walk cycle from pulling the character backward before
   // the root movement carries it forward. The source GLB animations stay intact.
   const inPlaceClipCache = new Map();
-  const asInPlaceLocomotion = sourceClip => {
+  const asInPlaceLocomotion = (sourceClip, loopStart = 0, loopEnd = null) => {
     if (!sourceClip) return null;
     if (inPlaceClipCache.has(sourceClip)) return inPlaceClipCache.get(sourceClip);
     const clip = sourceClip.clone();
+    // Make locomotion loop only over the authored gait section. MakeHuman's
+    // moves.json defines Walk as start=0.5 with loop=[1.0, 2.6]; the lead-in
+    // between those points contains an anticipatory backward weight shift.
+    // Trimming that lead-in prevents the character from stepping backward
+    // when the joystick is first pushed, without changing the source GLB.
+    const end = Math.min(loopEnd ?? clip.duration, clip.duration);
+    const start = Math.min(loopStart, Math.max(0, end - 0.05));
+    if (end > start + 0.05) {
+      for (const track of clip.tracks) {
+        track.trim(start, end);
+        track.shift(-start);
+      }
+      clip.resetDuration();
+    }
     for (const track of clip.tracks) {
       const name = String(track.name || '').toLowerCase();
       if (!name.includes('hips') || !name.endsWith('.position')) continue;
@@ -134,8 +148,10 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  const walkClip = asInPlaceLocomotion(walkSourceClip);
-  const runClip = asInPlaceLocomotion(runSourceClip);
+  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
+  const runClip = runSourceClip === walkSourceClip
+    ? walkClip
+    : asInPlaceLocomotion(runSourceClip);
   let currentAction = null;
   const play = (clip, startAt = 0) => {
     if (!clip) return;
@@ -370,7 +386,7 @@ export function openTraining(stage, onExit) {
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
-        play(locomotion, 0.5);
+        play(locomotion, 0);
       } else {
         if (!proceduralGait) {
           mixer.stopAllAction();
