@@ -28,7 +28,7 @@ export function openTraining(stage, onExit) {
   scene.background = new THREE.Color(0x9db8c2);
   scene.fog = new THREE.Fog(0x9db8c2, 28, 78);
 
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 140);
   const hemi = new THREE.HemisphereLight(0xe5f1ff, 0x5c6548, 1.5);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffedcf, 2.3);
@@ -290,9 +290,11 @@ export function openTraining(stage, onExit) {
   let proceduralGait = false, activeEmote = null, gaitPhase = 0;
   // Training stays minimal: map, third-person orbit, movement joystick and run button.
   const settings = { sensitivity: 1, walk: 2.8, run: 6, fps: 60 };
-  const CAMERA_FOLLOW_DISTANCE = 2.0;
-  const CAMERA_TARGET_HEIGHT = 1.40;
-  const CAMERA_PITCH = .18;
+  // Free Fire-inspired third-person framing: slightly wider view, moderate
+  // fixed follow distance, and a lower torso-level target for a full character view.
+  const CAMERA_FOLLOW_DISTANCE = 2.8;
+  const CAMERA_TARGET_HEIGHT = 1.05;
+  const CAMERA_PITCH = .14;
   // Keep the camera as a scene-level camera. Rebuild its fixed world-space
   // offset from the avatar heading each frame; this avoids changing the
   // character's scene graph or GLB rig while keeping a rigid third-person view.
