@@ -324,7 +324,7 @@ export function openTraining(stage, onExit) {
   const settings = { sensitivity: 1, walk: 2.8, run: 6, fps: 60 };
   // Free Fire-inspired third-person framing: slightly wider view, moderate
   // fixed follow distance, and a lower torso-level target for a full character view.
-  const CAMERA_FOLLOW_DISTANCE = 2.8;
+  const CAMERA_FOLLOW_DISTANCE = 2.0;
   const CAMERA_TARGET_HEIGHT = 1.05;
   const CAMERA_PITCH = .14;
   // Keep the camera as a scene-level camera. Rebuild its fixed world-space
