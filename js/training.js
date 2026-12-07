@@ -169,10 +169,8 @@ export function openTraining(stage, onExit) {
   // repeatedly switching idle/walk and restarting the walk cycle.
   let moving = false;
   let wasMoving = false;
-  // Lock the movement reference heading for each continuous joystick hold.
-  // This prevents diagonal input from feeding the avatar's changing yaw back
-  // into its own movement vector, which otherwise makes the camera swing.
-  let movementBaseYaw = 0;
+  // Camera orbit is the world-space heading used by both movement and camera.
+  // This keeps joystick directions camera-relative after a 360-degree orbit.
   let lastMoveInputAt = 0;
   // Original rigid third-person camera: fixed behind the avatar.
   let last = performance.now(), lastDraw = 0, raf = 0, alive = true;
@@ -347,7 +345,6 @@ export function openTraining(stage, onExit) {
     // Start movement only after a deliberate direction leaves the dead zone.
     moving = inputLen > .10;
     if (moving) lastMoveInputAt = now;
-    if (moving && !wasMoving) movementBaseYaw = avatar.rotation.y;
     wasMoving = moving;
     if (moving && activeEmote) activeEmote = null;
 
@@ -355,10 +352,11 @@ export function openTraining(stage, onExit) {
       // Keep the avatar moving for as long as the joystick remains outside
       // the dead zone. Animation selection is stable and never resets per frame.
       const speed = sprint ? settings.run : settings.walk;
-      // Preserve the original avatar-relative movement controls.
-      const playerYaw = movementBaseYaw;
-      const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
-      const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
+      // Move relative to the current camera heading, not a stale heading
+      // captured when the joystick was first touched.
+      const moveYaw = cameraOrbitYaw;
+      const forward = new THREE.Vector3(Math.sin(moveYaw), 0, Math.cos(moveYaw));
+      const right = new THREE.Vector3(Math.cos(moveYaw), 0, -Math.sin(moveYaw));
       direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX);
       const directionLengthSq = direction.lengthSq();
       if (directionLengthSq > 1e-8) {
@@ -450,7 +448,7 @@ export function openTraining(stage, onExit) {
     // Fixed-distance third-person follow: position is calculated from the
     // avatar's current heading plus the user's 360-degree orbit offset.
     // Camera remains outside the avatar hierarchy so the GLB stays untouched.
-    const followYaw = avatar.rotation.y + cameraOrbitYaw;
+    const followYaw = cameraOrbitYaw;
     cameraTarget.set(avatar.position.x, floor + CAMERA_TARGET_HEIGHT, avatar.position.z);
     cameraOffset.set(
       -Math.sin(followYaw) * Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
