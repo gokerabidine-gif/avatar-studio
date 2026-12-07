@@ -150,10 +150,11 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // Skip the anticipatory lead-in, but retain the remainder of the authored
-  // walk cycle. Starting at 0.5s avoids the initial backward weight shift
-  // without reducing a 1.2s clip to the tiny 0.2s fragment caused by 1.0s.
-  const walkClip = asInPlaceLocomotion(walkSourceClip, 0.5);
+  // MakeHuman's moves.json defines the actual repeating Walk section as
+  // 1.0s through 2.6s. Starting at 0.5s still includes the anticipatory
+  // weight-shift; trim to the authored loop so the first forward input begins
+  // on a real forward-gait phase and the cycle does not replay its lead-in.
+  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
