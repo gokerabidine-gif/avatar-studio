@@ -126,8 +126,10 @@ export function openTraining(stage, onExit) {
     const start = Math.min(loopStart, Math.max(0, end - 0.05));
     if (end > start + 0.05) {
       for (const track of clip.tracks) {
+        // KeyframeTrack.trim() already shifts the retained timestamps by -start.
+        // Shifting a second time starts the gait at the wrong phase and can replay
+        // the backward anticipation pose on the first locomotion frames.
         track.trim(start, end);
-        track.shift(-start);
       }
       clip.resetDuration();
     }
