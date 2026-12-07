@@ -152,10 +152,11 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // Restore the complete authored GLB walk cycle. Do not trim or offset
-  // its timeline: proportional lead-in cuts changed the gait phase and made
-  // the character's walk look unnatural.
-  const walkClip = asInPlaceLocomotion(walkSourceClip);
+  // Use the exact authored MakeHuman Walk loop from moves.json:
+  // start=0.5s, loop=[1.0s, 2.6s]. The frames before 1.0s are an
+  // anticipatory backward weight shift, not the forward walking cycle.
+  // Keep the original gait keys and their timing inside the authored loop.
+  const walkClip = asInPlaceLocomotion(walkSourceClip, 1.0, 2.6);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
