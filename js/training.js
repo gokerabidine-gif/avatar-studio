@@ -246,17 +246,34 @@ export function openTraining(stage, onExit) {
   const stick = root.querySelector('#training-stick');
   const knob = root.querySelector('#training-knob');
   let stickPointer = null, stickEngaged = false, heldMoveX = 0, heldMoveZ = 0;
+  let stickOriginX = 0, stickOriginY = 0;
   const setStick = (e) => {
-    const r = stick.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const len = Math.max(1, Math.hypot(dx, dy)), scale = Math.min(1, 43 / len);
-    moveX = dx / 43 * scale; moveZ = -dy / 43 * scale;
-    // Keep the last intentional direction while the thumb remains on the stick.
-    // Small touch jitter or briefly recentering the thumb must not interrupt gait.
-    if (Math.hypot(moveX, moveZ) > .10) { heldMoveX = moveX; heldMoveZ = moveZ; }
+    // The finger-down point becomes a neutral joystick origin. Do not interpret
+    // the location where the user first touches the joystick as a movement
+    // command; otherwise touching its lower half can instantly walk backward.
+    const dx = e.clientX - stickOriginX, dy = e.clientY - stickOriginY;
+    const len = Math.hypot(dx, dy);
+    const scale = len > 43 ? 43 / len : 1;
+    moveX = dx / 43 * scale;
+    moveZ = -dy / 43 * scale;
+    if (Math.hypot(moveX, moveZ) > .10) {
+      heldMoveX = moveX;
+      heldMoveZ = moveZ;
+    } else {
+      heldMoveX = 0;
+      heldMoveZ = 0;
+    }
     knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`;
   };
-  stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stickEngaged = true; stick.setPointerCapture(e.pointerId); setStick(e); });
+  stick.addEventListener('pointerdown', e => {
+    stickPointer = e.pointerId;
+    stickEngaged = true;
+    stickOriginX = e.clientX;
+    stickOriginY = e.clientY;
+    moveX = moveZ = heldMoveX = heldMoveZ = 0;
+    knob.style.transform = 'translate(0,0)';
+    stick.setPointerCapture(e.pointerId);
+  });
   stick.addEventListener('pointermove', e => { if (e.pointerId === stickPointer) setStick(e); });
   const releaseStick = e => { if (e.pointerId !== stickPointer) return; stickPointer = null; stickEngaged = false; heldMoveX = heldMoveZ = 0; moveX = moveZ = 0; knob.style.transform = 'translate(0,0)'; };
   stick.addEventListener('pointerup', releaseStick);
