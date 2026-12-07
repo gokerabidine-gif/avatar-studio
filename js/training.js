@@ -152,8 +152,9 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // Restore the complete original walk animation clip without trimming its
-  // authored lead-in, timing, or gait keys. Keep only the in-place root safeguard.
+  // Keep the complete original walk clip and all authored keys/timestamps.
+  // Playback below loops only the stable gait interval so its anticipatory
+  // backward weight-shift is not replayed when movement begins.
   const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
@@ -415,7 +416,7 @@ export function openTraining(stage, onExit) {
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
-        play(locomotion, 0.5);
+        play(locomotion, locomotion === walkClip ? 1.0 : 0.5);
       } else {
         if (!proceduralGait) {
           mixer.stopAllAction();
@@ -445,6 +446,14 @@ export function openTraining(stage, onExit) {
       saved.scale.copy(saved.node.scale);
     }
     mixer.update(dt);
+    // Keep the full source walk animation intact, but manually wrap playback
+    // from the authored gait start (1.0s) to its loop end (2.6s). This avoids
+    // replaying the anticipatory backward step while preserving every source
+    // keyframe and its original timestamp in the cloned clip.
+    if (currentAction && currentAction.getClip() === walkClip) {
+      const gaitLoopEnd = Math.min(2.6, walkClip.duration);
+      if (currentAction.time >= gaitLoopEnd) currentAction.time = Math.min(1.0, gaitLoopEnd - 0.05);
+    }
     for (const saved of stableNodeTransforms) {
       saved.node.position.copy(saved.position);
       saved.node.quaternion.copy(saved.quaternion);
