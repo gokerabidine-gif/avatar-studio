@@ -341,12 +341,12 @@ export function openTraining(stage, onExit) {
     const inputX = stickEngaged ? heldMoveX : moveX;
     const inputZ = stickEngaged ? heldMoveZ : moveZ;
     const inputLen = Math.hypot(inputX, inputZ);
-    if (stickEngaged || inputLen > .10) {
-      moving = true;
-      lastMoveInputAt = now;
-    } else {
-      moving = false;
-    }
+    // Touching the stick is not movement by itself. A pointer-down at its
+    // centre produces a zero vector; treating that as locomotion makes
+    // atan2(0, 0) reset the avatar heading and swings the camera on contact.
+    // Start movement only after a deliberate direction leaves the dead zone.
+    moving = inputLen > .10;
+    if (moving) lastMoveInputAt = now;
     if (moving && !wasMoving) movementBaseYaw = avatar.rotation.y;
     wasMoving = moving;
     if (moving && activeEmote) activeEmote = null;
@@ -359,11 +359,16 @@ export function openTraining(stage, onExit) {
       const playerYaw = movementBaseYaw;
       const forward = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
       const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
-      direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX).normalize();
-      avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
-      avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
-      // Face the actual travel vector (local +Z is forward in this avatar root).
-      avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      direction.copy(forward).multiplyScalar(inputZ).addScaledVector(right, inputX);
+      const directionLengthSq = direction.lengthSq();
+      if (directionLengthSq > 1e-8) {
+        direction.normalize();
+        avatar.position.x += direction.x * speed * Math.min(1, inputLen) * dt;
+        avatar.position.z += direction.z * speed * Math.min(1, inputLen) * dt;
+        // Face the actual travel vector only when a valid direction exists.
+        // Never feed a zero joystick vector to atan2(0, 0).
+        avatar.rotation.y = Math.atan2(direction.x, direction.z);
+      }
       const locomotion = sprint ? runClip : walkClip;
       if (locomotion) {
         proceduralGait = false;
