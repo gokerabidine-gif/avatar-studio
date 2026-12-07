@@ -150,11 +150,14 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // The selected character's GLB owns its own Walk timeline. Do not apply
-  // MakeHuman source-mocap timestamps (1.0s–2.6s) to this independently
-  // authored clip: shorter GLB walks would be trimmed down to a few frames.
-  // Keep the full authored GLB cycle and only remove horizontal hips drift.
-  const walkClip = asInPlaceLocomotion(walkSourceClip);
+  // GLB characters can have different Walk durations, so never use fixed
+  // MakeHuman timestamps. Skip the opening lead-in proportionally, then loop
+  // only the remaining authored gait. This avoids replaying the backward
+  // anticipatory step on initial input and at every loop boundary.
+  const walkLeadIn = walkSourceClip
+    ? Math.min(walkSourceClip.duration * 0.35, Math.max(0, walkSourceClip.duration - 0.12))
+    : 0;
+  const walkClip = asInPlaceLocomotion(walkSourceClip, walkLeadIn);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
