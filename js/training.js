@@ -77,6 +77,7 @@ export function openTraining(stage, onExit) {
   avatar.rotation.y = 0;
   avatar.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   scene.add(avatar);
+  const fixedAvatarScale = avatar.scale.clone();
   const box = new THREE.Box3().setFromObject(avatar);
   const footOffset = -box.min.y;
   avatar.position.y = heightAt(0, 0) + footOffset;
@@ -404,6 +405,8 @@ export function openTraining(stage, onExit) {
       saved.node.scale.copy(saved.scale);
     }
     for (const saved of stableBoneScales) saved.node.scale.copy(saved.scale);
+    // Movement and animation are never allowed to scale the character root.
+    avatar.scale.copy(fixedAvatarScale);
     if (proceduralGait) {
       const running = sprint;
       gaitPhase += dt * (running ? 13.2 : 8.2) * Math.max(.35, inputLen);
@@ -451,7 +454,12 @@ export function openTraining(stage, onExit) {
       Math.sin(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE,
       -Math.cos(followYaw) * Math.cos(CAMERA_PITCH) * CAMERA_FOLLOW_DISTANCE
     );
+    // Enforce one exact camera-to-target distance for idle, walk and sprint.
+    cameraOffset.setLength(CAMERA_FOLLOW_DISTANCE);
     camera.position.copy(cameraTarget).add(cameraOffset);
+    camera.fov = 65;
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
     camera.lookAt(cameraTarget);
     if (now - lastDraw >= 1000 / settings.fps) { renderer.render(scene, camera); lastDraw = now; }
     raf = requestAnimationFrame(frame);
