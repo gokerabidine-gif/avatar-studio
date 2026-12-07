@@ -150,14 +150,10 @@ export function openTraining(stage, onExit) {
     inPlaceClipCache.set(sourceClip, clip);
     return clip;
   };
-  // GLB characters can have different Walk durations, so never use fixed
-  // MakeHuman timestamps. Skip the opening lead-in proportionally, then loop
-  // only the remaining authored gait. This avoids replaying the backward
-  // anticipatory step on initial input and at every loop boundary.
-  const walkLeadIn = walkSourceClip
-    ? Math.min(walkSourceClip.duration * 0.35, Math.max(0, walkSourceClip.duration - 0.12))
-    : 0;
-  const walkClip = asInPlaceLocomotion(walkSourceClip, walkLeadIn);
+  // Restore the complete authored GLB walk cycle. Do not trim or offset
+  // its timeline: proportional lead-in cuts changed the gait phase and made
+  // the character's walk look unnatural.
+  const walkClip = asInPlaceLocomotion(walkSourceClip);
   const runClip = runSourceClip === walkSourceClip
     ? walkClip
     : asInPlaceLocomotion(runSourceClip);
